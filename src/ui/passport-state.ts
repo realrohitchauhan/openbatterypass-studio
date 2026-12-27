@@ -125,3 +125,71 @@ export function parseTemperatureRange(value: unknown): Partial<OperatingTemperat
 export function sanitizeSlug(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'battery-passport';
 }
+
+export const DRAFT_STORAGE_KEY = 'obp_studio_draft_v1';
+export const ACTIVE_SAMPLE_STORAGE_KEY = 'obp_studio_sample_id_v1';
+
+export function loadPersistedDraft(): PassportDraft | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    return coerceDraftRecordForInput(parsed);
+  } catch {
+    return null;
+  }
+}
+
+export function persistDraft(draft: PassportDraft | null): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    if (draft === null) {
+      window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    }
+  } catch {
+    // Ignore storage quota or restricted-mode errors
+  }
+}
+
+export function loadPersistedSampleId(): string | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  try {
+    return window.localStorage.getItem(ACTIVE_SAMPLE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function persistSampleId(sampleId: string | null): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  try {
+    if (sampleId === null) {
+      window.localStorage.removeItem(ACTIVE_SAMPLE_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(ACTIVE_SAMPLE_STORAGE_KEY, sampleId);
+    }
+  } catch {
+    // Ignore storage quota or restricted-mode errors
+  }
+}
+
+export function clearPersistedDraft(): void {
+  persistDraft(null);
+  persistSampleId(null);
+}

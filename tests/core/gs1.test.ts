@@ -5,6 +5,7 @@ import {
   buildGs1DigitalLinkUri,
   computeGtinCheckDigit,
   crc32,
+  encodeDataMatrixAscii,
   extractGtinFromDigitalLink,
   generateCarrierArtifacts,
   generateDataMatrix,
@@ -182,5 +183,24 @@ describe('ISO/IEC 18004 QR Code & ISO/IEC 16022 Data Matrix', () => {
       expect(svgDirect).toContain('shape-rendering="crispEdges"');
       verifyPngStructure(pngDirect.bytes, pngDirect.width, pngDirect.height);
     }
+  });
+
+  it('does not inject leading FNC1 (codeword 232) when encoding GS1 Digital Link HTTP(S) URLs', () => {
+    const uri = 'https://pass.bavariadrive-demo.example.de/01/04260912340021/21/DEMO-BD-LMT-008914';
+    const noFnc1Codewords = encodeDataMatrixAscii(uri, false);
+    const withFnc1Codewords = encodeDataMatrixAscii(uri, true);
+    expect(noFnc1Codewords[0]).not.toBe(232);
+    expect(withFnc1Codewords[0]).toBe(232);
+
+    const defaultMatrix = generateDataMatrix(uri);
+    const explicitFalseMatrix = generateDataMatrix(uri, false);
+    const explicitTrueMatrix = generateDataMatrix(uri, true);
+    expect(defaultMatrix.modules).toEqual(explicitFalseMatrix.modules);
+    expect(defaultMatrix.modules).not.toEqual(explicitTrueMatrix.modules);
+
+    // Element strings (non-HTTP) still include leading FNC1
+    expect(generateDataMatrix('0104260781230010').modules).toEqual(
+      generateDataMatrix('0104260781230010', true).modules,
+    );
   });
 });

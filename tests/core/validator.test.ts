@@ -206,6 +206,28 @@ describe('validateBatteryPassport — Domain Checks & Out-of-Range Values', () =
     }
   });
 
+  it('rejects GS1 Digital Link URIs whose serial or GTIN does not match the battery record', () => {
+    const serialMismatch = clone(DEMO_EV_NMC_PASSPORT);
+    serialMismatch.passportGovernance.gs1DigitalLinkUri =
+      'https://id.rheinvolt-demo.example.eu/01/04260781230010/21/OTHER-SERIAL-999';
+    const serialReport = validateBatteryPassport(serialMismatch);
+    expect(serialReport.isValid).toBe(false);
+    expect(serialReport.issues.some((i) => i.fieldId === 'BP-GOV-01' && i.message.includes('serial'))).toBe(
+      true,
+    );
+
+    const gtinMismatch = clone(DEMO_EV_NMC_PASSPORT);
+    gtinMismatch.generalProductInfo.batteryUniqueIdentifier = '04006381333931';
+    gtinMismatch.generalProductInfo.serialOrBatchNumber = '04006381333931';
+    gtinMismatch.passportGovernance.gs1DigitalLinkUri =
+      'https://id.rheinvolt-demo.example.eu/01/04260781230010/21/04006381333931';
+    const gtinReport = validateBatteryPassport(gtinMismatch);
+    expect(gtinReport.isValid).toBe(false);
+    expect(gtinReport.issues.some((i) => i.fieldId === 'BP-GOV-01' && i.message.includes('GTIN'))).toBe(
+      true,
+    );
+  });
+
   it('emits non-blocking warnings without flipping isValid when optional compliance readiness targets lag', () => {
     const warnPack = clone(DEMO_EV_NMC_PASSPORT);
     warnPack.circularityRecycledContent.recycledCobaltSharePct = 12;

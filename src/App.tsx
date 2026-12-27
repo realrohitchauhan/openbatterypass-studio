@@ -23,8 +23,13 @@ import { SpecEditor } from '@/ui/SpecEditor.tsx';
 import { TopToolbar } from '@/ui/TopToolbar.tsx';
 import { WaitlistModal } from '@/ui/WaitlistModal.tsx';
 import {
+  clearPersistedDraft,
   clonePassportAsDraft,
   createBlankPassportDraft,
+  loadPersistedDraft,
+  loadPersistedSampleId,
+  persistDraft,
+  persistSampleId,
   setDraftFieldValue,
   type PassportDraft,
 } from '@/ui/passport-state.ts';
@@ -34,8 +39,10 @@ type MobileTab = 'edit' | 'validate' | 'preview';
 
 export function App() {
   const [locale, setLocale] = useState<LocaleCode>(() => getInitialLocale());
-  const [draft, setDraft] = useState<PassportDraft | null>(null);
-  const [activeSampleId, setActiveSampleId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<PassportDraft | null>(() => loadPersistedDraft());
+  const [activeSampleId, setActiveSampleId] = useState<string | null>(() =>
+    loadPersistedDraft() ? loadPersistedSampleId() : null,
+  );
   const [activeCategory, setActiveCategory] = useState<PassportCategoryId>('generalProductInfo');
   const [centerMode, setCenterMode] = useState<CenterMode>('editor');
   const [mobileTab, setMobileTab] = useState<MobileTab>('edit');
@@ -50,6 +57,14 @@ export function App() {
       document.documentElement.lang = locale;
     }
   }, [locale]);
+
+  useEffect(() => {
+    persistDraft(draft);
+  }, [draft]);
+
+  useEffect(() => {
+    persistSampleId(activeSampleId);
+  }, [activeSampleId]);
 
   const validationReport = useMemo(() => {
     if (!draft) {
@@ -81,6 +96,7 @@ export function App() {
     setDraft(null);
     setActiveSampleId(null);
     setFocusTarget(null);
+    clearPersistedDraft();
   };
 
   const handleUpdateField = (path: string, value: unknown) => {

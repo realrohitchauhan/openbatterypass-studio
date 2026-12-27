@@ -41,6 +41,11 @@ describe('RFC-4180 & European Semicolon CSV Parser', () => {
     expect(parseLocalizedNumber('58,4', 'auto')).toBe(58.4);
     expect(parseLocalizedNumber('4.520,2', 'auto')).toBe(4520.2);
     expect(parseLocalizedNumber('4,520.2', 'auto')).toBe(4520.2);
+    expect(parseLocalizedNumber('4,520', 'auto')).toBeNull();
+    expect(parseLocalizedNumber('1,000', 'auto')).toBeNull();
+    expect(parseLocalizedNumber('4,520', 'dot')).toBe(4520);
+    expect(parseLocalizedNumber('4,520', 'comma')).toBe(4.52);
+    expect(parseLocalizedNumber('1,000,000', 'auto')).toBe(1000000);
     expect(parseLocalizedNumber('58,4', 'dot')).toBeNull();
     expect(parseLocalizedNumber('12,34,56', 'auto')).toBeNull();
   });
@@ -194,11 +199,27 @@ describe('BatteryPass CSV Template & Batch Importer', () => {
     expect(badHeaderResult.headerErrors.some((e) => e.fieldId === 'BP-CSV-02')).toBe(true);
     expect(badHeaderResult.validCount).toBe(0);
 
-    const sixPassportsCsv = exportPassportsToCsv(Array(6).fill(DEMO_EV_NMC_PASSPORT));
+    const sixPassports = Array.from({ length: 6 }, (_, index) => {
+      const clone = structuredClone(DEMO_EV_NMC_PASSPORT);
+      clone.generalProductInfo.batteryUniqueIdentifier = `${DEMO_EV_NMC_PASSPORT.generalProductInfo.batteryUniqueIdentifier}-${index + 1}`;
+      return clone;
+    });
+    const sixPassportsCsv = exportPassportsToCsv(sixPassports);
     const limited = importPassportsFromCsv(sixPassportsCsv, { maxRows: FREE_TIER_MAX_SKUS });
     expect(limited.totalRows).toBe(6);
     expect(limited.truncatedByLimit).toBe(true);
     expect(limited.rows).toHaveLength(FREE_TIER_MAX_SKUS);
     expect(limited.validCount).toBe(FREE_TIER_MAX_SKUS);
+  });
+
+  it('flags duplicate batteryUniqueIdentifier rows across a batch CSV with BP-GEN-01', () => {
+    const duplicateCsv = exportPassportsToCsv([DEMO_EV_NMC_PASSPORT, DEMO_EV_NMC_PASSPORT]);
+    const result = importPassportsFromCsv(duplicateCsv);
+
+    expect(result.totalRows).toBe(2);
+    expect(result.validCount).toBe(1);
+    expect(result.rows[0]?.isValid).toBe(true);
+    expect(result.rows[1]?.isValid).toBe(false);
+    expect(result.rows[1]?.errors.some((e) => e.fieldId === 'BP-GEN-01')).toBe(true);
   });
 });

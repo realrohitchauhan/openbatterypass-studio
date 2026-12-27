@@ -12,6 +12,7 @@ import {
   getFieldsByAccessTier,
   getFieldsByCategory,
   getMandatoryFields,
+  isValidCasNumber,
 } from '@/core/types.ts';
 import {
   DEMO_EV_NMC_PASSPORT,
@@ -257,5 +258,28 @@ describe('Negative Validation & Field Path Diagnostics', () => {
 
     const result = BatteryPassportSchema.safeParse(broken);
     expect(result.success).toBe(false);
+  });
+
+  it('enforces CAS Registry Number check-digit verification and accepts GS1 query-string URIs', () => {
+    expect(isValidCasNumber('21324-40-3')).toBe(true);
+    expect(isValidCasNumber('1234-56-0')).toBe(false);
+
+    const badCas = clonePassport(DEMO_EV_NMC_PASSPORT);
+    badCas.materialComposition.hazardousSubstancesDeclared[0]!.casNumber = '1234-56-0';
+    const casResult = BatteryPassportSchema.safeParse(badCas);
+    expect(casResult.success).toBe(false);
+    if (!casResult.success) {
+      expect(casResult.error.issues[0]?.path).toEqual([
+        'materialComposition',
+        'hazardousSubstancesDeclared',
+        0,
+        'casNumber',
+      ]);
+    }
+
+    const queryUriPack = clonePassport(DEMO_LMT_LFP_PASSPORT);
+    queryUriPack.passportGovernance.gs1DigitalLinkUri =
+      'https://pass.bavariadrive-demo.example.de/01/04260912340021?cat=LMT';
+    expect(BatteryPassportSchema.safeParse(queryUriPack).success).toBe(true);
   });
 });

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { extractGtinFromDigitalLink, isValidGtin } from './gs1.ts';
+import {
+  extractGtinFromDigitalLink,
+  isValidGtin,
+  normalizeGtin14,
+  parseGs1DigitalLinkUri,
+} from './gs1.ts';
 import {
   ACCESS_TIERS,
   BATTERY_PASS_FIELDS,
@@ -657,7 +662,7 @@ function runDomainRuleChecks(root: Record<string, unknown>, collector: IssueColl
     }
   }
 
-  // 9. GS1 Digital Link Modulo-10 GTIN check digit validation
+  // 9. GS1 Digital Link Modulo-10 GTIN check digit & battery record product match validation
   if (gov && typeof gov.gs1DigitalLinkUri === 'string') {
     const gtin = extractGtinFromDigitalLink(gov.gs1DigitalLinkUri);
     if (gtin !== null && !isValidGtin(gtin)) {
@@ -667,6 +672,79 @@ function runDomainRuleChecks(root: Record<string, unknown>, collector: IssueColl
         'gs1-gtin-checkdigit',
         `GTIN "${gtin}" in GS1 Digital Link URI failed GS1 Modulo-10 check digit validation`,
       );
+    } else if (gtin !== null && gen) {
+      try {
+        const parsedLink = parseGs1DigitalLinkUri(gov.gs1DigitalLinkUri);
+        const serialOrBatch =
+          typeof gen.serialOrBatchNumber === 'string' ? gen.serialOrBatchNumber.trim() : '';
+        const batteryUid =
+          typeof gen.batteryUniqueIdentifier === 'string' ? gen.batteryUniqueIdentifier.trim() : '';
+        const passportId =
+          typeof gen.passportIdentifier === 'string' ? gen.passportIdentifier.trim() : '';
+
+        if (
+          parsedLink.serialNumber &&
+          serialOrBatch.length > 0 &&
+          parsedLink.serialNumber !== serialOrBatch &&
+          parsedLink.serialNumber !== batteryUid
+        ) {
+          pushRuleIssue(
+            'BP-GOV-01',
+            'error',
+            'gs1-serial-mismatch',
+            `GS1 Digital Link serial "${parsedLink.serialNumber}" does not match serialOrBatchNumber ("${serialOrBatch}") or batteryUniqueIdentifier ("${batteryUid}")`,
+            'GS1 AI (21) serial matching battery serialOrBatchNumber or batteryUniqueIdentifier',
+            'Align the /21/<serial> segment in gs1DigitalLinkUri with serialOrBatchNumber or batteryUniqueIdentifier',
+          );
+        }
+
+        if (
+          parsedLink.lotOrBatch &&
+          serialOrBatch.length > 0 &&
+          parsedLink.lotOrBatch !== serialOrBatch &&
+          parsedLink.serialNumber !== serialOrBatch
+        ) {
+          pushRuleIssue(
+            'BP-GOV-01',
+            'error',
+            'gs1-lot-mismatch',
+            `GS1 Digital Link lot/batch "${parsedLink.lotOrBatch}" does not match serialOrBatchNumber ("${serialOrBatch}")`,
+            'GS1 AI (10) lot/batch matching serialOrBatchNumber',
+            'Align the /10/<lot> segment in gs1DigitalLinkUri with serialOrBatchNumber',
+          );
+        }
+
+        if (/^\d{8,14}$/.test(batteryUid) && isValidGtin(batteryUid)) {
+          const uidGtin14 = normalizeGtin14(batteryUid);
+          if (uidGtin14 !== parsedLink.gtin14) {
+            pushRuleIssue(
+              'BP-GOV-01',
+              'error',
+              'gs1-gtin-uid-mismatch',
+              `GS1 Digital Link GTIN (${parsedLink.gtin14}) does not match batteryUniqueIdentifier GTIN (${uidGtin14})`,
+              'GS1 AI (01) GTIN matching the GTIN in batteryUniqueIdentifier',
+              'Update gs1DigitalLinkUri /01/<gtin> or batteryUniqueIdentifier so both reference the same GTIN',
+            );
+          }
+        }
+
+        const passportIdGtin = extractGtinFromDigitalLink(passportId);
+        if (passportIdGtin !== null && isValidGtin(passportIdGtin)) {
+          const passportGtin14 = normalizeGtin14(passportIdGtin);
+          if (passportGtin14 !== parsedLink.gtin14) {
+            pushRuleIssue(
+              'BP-GOV-01',
+              'error',
+              'gs1-gtin-passport-mismatch',
+              `GS1 Digital Link GTIN (${parsedLink.gtin14}) does not match passportIdentifier GTIN (${passportGtin14})`,
+              'GS1 AI (01) GTIN matching the GTIN in passportIdentifier',
+              'Align the GTIN in gs1DigitalLinkUri and passportIdentifier',
+            );
+          }
+        }
+      } catch {
+        // Malformed URI is already reported by PassportGovernanceSchema
+      }
     }
   }
 }

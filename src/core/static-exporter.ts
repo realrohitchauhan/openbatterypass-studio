@@ -56,13 +56,20 @@ const UTF8_DECODER = new TextDecoder();
 // 1. Pure TypeScript Vector PDF 1.4 Compliance Label Generator
 // ============================================================================
 
-function toAsciiWinAnsi(text: string): string {
+export interface PdfLabelTextSupport {
+  readonly hasUnsupportedChars: boolean;
+  readonly affectedFields: readonly string[];
+}
+
+function foldToWinAnsiBase(text: string): string {
   const expandedGerman = text
     .replaceAll('—', '-')
     .replaceAll('–', '-')
     .replaceAll('·', '.')
     .replaceAll('≤', '<=')
     .replaceAll('≥', '>=')
+    .replaceAll('°', ' deg')
+    .replaceAll('Ω', 'Ohm')
     .replaceAll('ä', 'ae')
     .replaceAll('ö', 'oe')
     .replaceAll('ü', 'ue')
@@ -70,12 +77,54 @@ function toAsciiWinAnsi(text: string): string {
     .replaceAll('Ö', 'Oe')
     .replaceAll('Ü', 'Ue')
     .replaceAll('ß', 'ss');
-  const foldedLatin = expandedGerman.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  return foldedLatin.replace(/[^\x20-\x7e]/g, '?');
+  return expandedGerman.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
-function escapePdfLiteral(text: string): string {
-  return toAsciiWinAnsi(text)
+function sanitizePdfText(
+  text: string,
+  fallbackText = '[Non-Latin text - see QR/Digital Link]',
+): { text: string; hadUnsupportedChars: boolean } {
+  const folded = foldToWinAnsiBase(text);
+  const hasUnsupportedChars = /[^\x20-\x7e]/.test(folded);
+  if (!hasUnsupportedChars) {
+    return { text: folded, hadUnsupportedChars: false };
+  }
+  const stripped = folded
+    .replace(/[^\x20-\x7e]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/\(\s*\)/g, '')
+    .trim();
+  if (stripped.length === 0) {
+    return { text: fallbackText, hadUnsupportedChars: true };
+  }
+  return {
+    text: `${stripped} [UTF-8]`,
+    hadUnsupportedChars: true,
+  };
+}
+
+export function checkPdfLabelTextSupport(passport: BatteryPassport): PdfLabelTextSupport {
+  const gen = passport.generalProductInfo;
+  const checks: Array<[string, string]> = [
+    ['BP-GEN-04', gen.batteryModelName],
+    ['BP-GEN-06', gen.manufacturerName],
+    ['BP-GEN-01', gen.batteryUniqueIdentifier],
+    ['BP-GOV-01', passport.passportGovernance.gs1DigitalLinkUri],
+  ];
+  const affectedFields: string[] = [];
+  for (const [fieldId, val] of checks) {
+    if (sanitizePdfText(val).hadUnsupportedChars) {
+      affectedFields.push(fieldId);
+    }
+  }
+  return {
+    hasUnsupportedChars: affectedFields.length > 0,
+    affectedFields,
+  };
+}
+
+function escapePdfLiteral(text: string, fallbackText?: string): string {
+  return sanitizePdfText(text, fallbackText).text
     .replaceAll('\\', '\\\\')
     .replaceAll('(', '\\(')
     .replaceAll(')', '\\)');
@@ -93,6 +142,51 @@ function wrapTextByChars(text: string, maxChars: number): string[] {
     cursor += maxChars;
   }
   return lines;
+}
+
+function wrapTextLines(text: string, maxChars: number, maxLines: number): string[] {
+  const clean = text.trim();
+  if (clean.length === 0) {
+    return [''];
+  }
+  if (clean.length <= maxChars) {
+    return [clean];
+  }
+  const words = clean.split(/\s+/);
+  const lines: string[] = [];
+  let current = '';
+
+  for (const word of words) {
+    if (word.length > maxChars) {
+      if (current.length > 0) {
+        lines.push(current);
+        current = '';
+      }
+      for (const chunk of wrapTextByChars(word, maxChars)) {
+        lines.push(chunk);
+      }
+      continue;
+    }
+    const candidate = current.length === 0 ? word : `${current} ${word}`;
+    if (candidate.length <= maxChars) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current.length > 0) {
+    lines.push(current);
+  }
+
+  if (lines.length <= maxLines) {
+    return lines;
+  }
+  const clipped = lines.slice(0, maxLines);
+  const last = clipped[maxLines - 1]!;
+  clipped[maxLines - 1] =
+    last.length > maxChars - 3 ? `${last.slice(0, Math.max(1, maxChars - 3))}...` : `${last}...`;
+  return clipped;
 }
 
 /**
@@ -195,47 +289,78 @@ export function generateLabelPdf(
     `1 0 0 1 ${matrixOriginX.toFixed(2)} ${(matrixOriginY - 9).toFixed(2)} Tm (${escapePdfLiteral(carrier.matrix.versionLabel)}) Tj ET`,
   );
 
-  // Right-side compliance metadata column
+  // Right-side compliance metadata column (word-wrapped with dynamic line spacing)
   const textX = ox + 120;
-  let lineY = headerY - 16;
+  let lineY = headerY - 14;
 
-  const drawText = (font: '/F1' | '/F2' | '/F3', size: number, rgb: string, text: string, y: number) => {
+  const drawText = (
+    font: '/F1' | '/F2' | '/F3',
+    size: number,
+    rgb: string,
+    text: string,
+    y: number,
+    fallbackText?: string,
+  ) => {
     ops.push(`BT ${font} ${size} Tf ${rgb} rg`);
-    ops.push(`1 0 0 1 ${textX.toFixed(2)} ${y.toFixed(2)} Tm (${escapePdfLiteral(text)}) Tj ET`);
+    ops.push(
+      `1 0 0 1 ${textX.toFixed(2)} ${y.toFixed(2)} Tm (${escapePdfLiteral(text, fallbackText)}) Tj ET`,
+    );
   };
 
-  drawText('/F2', 8.5, '0.059 0.090 0.165', gen.batteryModelName.slice(0, 34), lineY);
-  lineY -= 12;
-  drawText('/F1', 7, '0.278 0.333 0.412', `Mfg: ${gen.manufacturerName.slice(0, 34)} (${gen.manufacturingCountryCode})`, lineY);
-  lineY -= 11;
-  drawText('/F3', 6.8, '0.059 0.090 0.165', `ID: ${gen.batteryUniqueIdentifier.slice(0, 31)}`, lineY);
-  lineY -= 11;
+  const modelSafe = sanitizePdfText(
+    gen.batteryModelName,
+    `Model (${gen.batteryCategory}) [UTF-8]`,
+  ).text;
+  const modelLines = wrapTextLines(modelSafe, 32, 2);
+  const modelFontSize = modelLines.length > 1 ? 7.5 : 8.5;
+  for (const line of modelLines) {
+    drawText('/F2', modelFontSize, '0.059 0.090 0.165', line, lineY);
+    lineY -= modelLines.length > 1 ? 9.5 : 11;
+  }
+
+  const mfgSafe = sanitizePdfText(
+    gen.manufacturerName,
+    `Manufacturer (${gen.manufacturingCountryCode}) [UTF-8]`,
+  ).text;
+  const mfgLines = wrapTextLines(`Mfg: ${mfgSafe} (${gen.manufacturingCountryCode})`, 38, 2);
+  const mfgFontSize = mfgLines.length > 1 ? 6.5 : 7;
+  for (const line of mfgLines) {
+    drawText('/F1', mfgFontSize, '0.278 0.333 0.412', line, lineY);
+    lineY -= mfgLines.length > 1 ? 8.5 : 10;
+  }
+
+  const idLines = wrapTextLines(`ID: ${gen.batteryUniqueIdentifier}`, 36, 2);
+  for (const line of idLines) {
+    drawText('/F3', 6.5, '0.059 0.090 0.165', line, lineY);
+    lineY -= idLines.length > 1 ? 8.5 : 10;
+  }
+
   drawText(
     '/F1',
-    7,
+    6.8,
     '0.059 0.090 0.165',
     `Spec: ${prf.ratedEnergyKwh} kWh | ${prf.nominalVoltageV} V | ${gen.batteryWeightKg} kg | ${passport.materialComposition.batteryChemistry}`,
     lineY,
   );
-  lineY -= 11;
+  lineY -= 9.5;
   drawText(
     '/F1',
-    7,
+    6.8,
     '0.059 0.090 0.165',
     `CFP: ${cfp.carbonFootprintPerKwhKgCo2e} kgCO2e/kWh (Class ${cfp.carbonFootprintPerformanceClass})`,
     lineY,
   );
-  lineY -= 11;
+  lineY -= 9.5;
   drawText(
     '/F1',
-    6.8,
+    6.5,
     '0.278 0.333 0.412',
     `Mfg Date: ${gen.manufacturingDate} | Status: ${gen.batteryStatus} | Cd/Pb: ${lbl.cadmiumLeadSymbol}`,
     lineY,
   );
 
   // Separate collection vector symbol + CE compliance badge
-  const symY = matrixOriginY - 2;
+  const symY = Math.min(matrixOriginY - 2, lineY - 25);
   if (lbl.separateCollectionSymbol) {
     ops.push(...buildSeparateCollectionSymbolOps(textX, symY, 22));
   }
@@ -344,7 +469,7 @@ export function createZipArchive(entries: readonly ZipInputEntry[]): Uint8Array 
     const nameBytes = UTF8_ENCODER.encode(entry.name);
     const data = entry.bytes;
     const checksum = crc32(data);
-    const { dosTime, dosDate } = toDosTimeDate(entry.modifiedAt ?? new Date('2026-12-27T00:00:00Z'));
+    const { dosTime, dosDate } = toDosTimeDate(entry.modifiedAt ?? new Date());
 
     const localHeader = new Uint8Array(30 + nameBytes.length);
     const lv = new DataView(localHeader.buffer);
@@ -599,7 +724,7 @@ export function exportStaticPassportZip(
 ): StaticZipArtifact {
   const accessTier = options.accessTier ?? 'public';
   const carrierType = options.carrierType ?? passport.passportGovernance.dataCarrierType;
-  const generatedAt = options.generatedAt ?? new Date('2026-12-27T00:00:00Z');
+  const generatedAt = options.generatedAt ?? new Date();
 
   const carrier = generateCarrierArtifacts(passport, { carrierType });
   const jsonLd = serializePassportJsonLd(passport, { accessTier, pretty: true });

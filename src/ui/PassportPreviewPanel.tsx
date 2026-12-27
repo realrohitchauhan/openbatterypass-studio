@@ -17,7 +17,11 @@ import {
   type BitMatrix,
 } from '@/core/gs1.ts';
 import { serializePassportJsonLd } from '@/core/jsonld.ts';
-import { exportStaticPassportZip, generateLabelPdf } from '@/core/static-exporter.ts';
+import {
+  checkPdfLabelTextSupport,
+  exportStaticPassportZip,
+  generateLabelPdf,
+} from '@/core/static-exporter.ts';
 import {
   ACCESS_TIERS,
   type AccessTier,
@@ -137,7 +141,7 @@ export function PassportPreviewPanel({
     try {
       const matrix =
         carrierType === 'data_matrix'
-          ? generateDataMatrix(digitalLinkUri, true)
+          ? generateDataMatrix(digitalLinkUri, false)
           : generateQrMatrix(digitalLinkUri, 'M');
       return { matrix, error: null };
     } catch (err) {
@@ -539,6 +543,14 @@ export function PassportPreviewPanel({
           <div className="flex items-center gap-1.5 text-[11px] text-[#475569]">
             <Loader2 className="size-3.5 animate-spin text-[#0F766E]" strokeWidth={1.75} />
             <span>{t.preview.generatingArtifact}</span>
+          </div>
+        )}
+
+        {validPassport && checkPdfLabelTextSupport(validPassport).hasUnsupportedChars && (
+          <div className="mono-code rounded-sm border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-1.5 text-[11px] text-[#B45309] break-words">
+            [BP-PDF-01] — Non-Latin (CJK) characters detected in{' '}
+            {checkPdfLabelTextSupport(validPassport).affectedFields.join(', ')}. Label PDF uses
+            ASCII fallback; full UTF-8 text is preserved in Static ZIP HTML and JSON-LD.
           </div>
         )}
 
