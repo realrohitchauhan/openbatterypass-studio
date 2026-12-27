@@ -8,7 +8,7 @@ interface DiagnosticsPanelProps {
   readonly t: TranslationBundle;
   readonly hasDraft: boolean;
   readonly report: ValidationReport | null;
-  readonly onJumpToCategory: (category: PassportCategoryId) => void;
+  readonly onJumpToCategory: (category: PassportCategoryId, fieldId?: string) => void;
 }
 
 export function DiagnosticsPanel({
@@ -87,10 +87,10 @@ export function DiagnosticsPanel({
 
               <button
                 type="button"
-                onClick={() => onJumpToCategory(issue.category)}
+                onClick={() => onJumpToCategory(issue.category, issue.fieldId)}
                 className="inline-flex h-7 shrink-0 items-center gap-1 rounded-sm border border-[#E2E8F0] bg-[#F8FAFC] px-2 text-[11px] font-medium text-[#0F766E] hover:bg-[#F0FDFA]"
               >
-                <span>{t.batch.loadIntoEditor}</span>
+                <span>{t.editor.jumpToField}</span>
                 <ArrowUpRight className="size-3" strokeWidth={1.75} />
               </button>
             </div>

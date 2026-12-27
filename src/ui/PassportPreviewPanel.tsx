@@ -106,7 +106,7 @@ export function PassportPreviewPanel({
   const [viewerTier, setViewerTier] = useState<AccessTier>('public');
   const [copiedUri, setCopiedUri] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
-  const [exportStatus, setExportStatus] = useState<string>('');
+  const [exportInfo, setExportInfo] = useState<{ file: string; sizeBytes: number } | null>(null);
   const [exportError, setExportError] = useState<string>('');
 
   const isPassportValid = Boolean(draft && report?.isValid);
@@ -172,7 +172,7 @@ export function PassportPreviewPanel({
     }
     setIsExporting(true);
     setExportError('');
-    setExportStatus('');
+    setExportInfo(null);
 
     window.setTimeout(() => {
       try {
@@ -182,24 +182,14 @@ export function PassportPreviewPanel({
           const pdfBytes = generateLabelPdf(validPassport, { pageSize, carrierType });
           const fileName = `${slug}-${pageSize}-label.pdf`;
           triggerBrowserDownload(pdfBytes, fileName, 'application/pdf');
-          setExportStatus(
-            formatMessage(t.preview.lastExportStatus, {
-              file: fileName,
-              size: formatByteSize(pdfBytes.length),
-            }),
-          );
+          setExportInfo({ file: fileName, sizeBytes: pdfBytes.length });
         } else if (kind === 'zip') {
           const bundle = exportStaticPassportZip(validPassport, {
             accessTier: viewerTier,
             carrierType,
           });
           triggerBrowserDownload(bundle.zipBytes, bundle.fileName, 'application/zip');
-          setExportStatus(
-            formatMessage(t.preview.lastExportStatus, {
-              file: bundle.fileName,
-              size: formatByteSize(bundle.zipBytes.length),
-            }),
-          );
+          setExportInfo({ file: bundle.fileName, sizeBytes: bundle.zipBytes.length });
         } else {
           const jsonLd = serializePassportJsonLd(validPassport, {
             accessTier: viewerTier,
@@ -207,12 +197,10 @@ export function PassportPreviewPanel({
           });
           const fileName = `${slug}-${viewerTier}.jsonld`;
           triggerBrowserDownload(jsonLd, fileName, 'application/ld+json;charset=utf-8');
-          setExportStatus(
-            formatMessage(t.preview.lastExportStatus, {
-              file: fileName,
-              size: formatByteSize(new TextEncoder().encode(jsonLd).length),
-            }),
-          );
+          setExportInfo({
+            file: fileName,
+            sizeBytes: new TextEncoder().encode(jsonLd).length,
+          });
         }
       } catch (err) {
         setExportError(
@@ -554,9 +542,12 @@ export function PassportPreviewPanel({
           </div>
         )}
 
-        {exportStatus && (
+        {exportInfo && (
           <div className="mono-code rounded-sm border border-[#A7F3D0] bg-white px-2.5 py-1.5 text-[11px] text-[#059669] break-all">
-            {exportStatus}
+            {formatMessage(t.preview.lastExportStatus, {
+              file: exportInfo.file,
+              size: formatByteSize(exportInfo.sizeBytes),
+            })}
           </div>
         )}
 

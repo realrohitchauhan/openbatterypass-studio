@@ -70,5 +70,12 @@ export function getLocalizedFieldLabel(bundle: TranslationBundle, fieldId: strin
   return bundle.fields[typed] ?? fallback;
 }
 
+export function getLocalizedUnit(bundle: TranslationBundle, unit: string | undefined): string {
+  if (!unit) {
+    return '';
+  }
+  return bundle.units[unit] ?? unit;
+}
+
 export { LOCALE_STORAGE_KEY, SUPPORTED_LOCALES };
 export type { BatteryPassFieldId, LocaleCode, TranslationBundle };

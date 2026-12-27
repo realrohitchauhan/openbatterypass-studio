@@ -75,6 +75,7 @@ export const en: TranslationBundle = {
     validationBlockedBanner:
       '{errors} blocking error(s) and {warnings} warning(s) across {mandatoryDone}/{mandatoryTotal} mandatory points.',
     autoSyncGs1: 'Check GS1 GTIN',
+    jumpToField: 'Go to field',
   },
   batch: {
     title: 'CSV Batch Compiler (Client-Side)',
@@ -85,6 +86,7 @@ export const en: TranslationBundle = {
     selectFileBtn: 'Select CSV file',
     downloadTemplateCsv: 'Download blank CSV template',
     downloadDemoCsv: 'Download 3-SKU DEMO CSV',
+    loadDemoCsvBtn: 'Load 3-SKU DEMO CSV',
     decimalSelectLabel: 'Decimal format',
     decimalAuto: 'Decimals: Auto',
     decimalDot: 'Decimals: Dot (.)',
@@ -256,6 +258,14 @@ export const en: TranslationBundle = {
       description:
         'GS1 Digital Link carrier URI, data carrier format, schema version, and dynamic audit timestamp.',
     },
+  },
+  units: {
+    months: 'months',
+    cycles: 'cycles',
+    years: 'years',
+    events: 'events',
+    degC: '°C',
+    mOhm: 'mΩ',
   },
   fields: {
     'BP-GEN-01': 'Unique Battery Identifier',

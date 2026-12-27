@@ -20,6 +20,7 @@ import {
 import {
   createZipArchive,
   exportStaticPassportZip,
+  readZipEntries,
   type ZipInputEntry,
 } from '@/core/static-exporter.ts';
 import { formatMessage, type TranslationBundle } from '@/i18n/index.ts';
@@ -42,12 +43,16 @@ export function CsvBatchTab({
   const [isDragging, setIsDragging] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [batchResult, setBatchResult] = useState<CsvImportResult | null>(null);
+  const [lastCsvText, setLastCsvText] = useState<string | null>(null);
   const [lastFileName, setLastFileName] = useState<string>('');
-  const [exportStatus, setExportStatus] = useState<string>('');
+  const [exportInfo, setExportInfo] = useState<{ file: string; sizeBytes: number } | null>(null);
+  const [fileError, setFileError] = useState<string>('');
 
   const runCsvImport = (csvText: string, fileName: string, mode: DecimalSeparatorMode) => {
     setIsProcessing(true);
-    setExportStatus('');
+    setExportInfo(null);
+    setFileError('');
+    setLastCsvText(csvText);
     window.setTimeout(() => {
       try {
         const result = importPassportsFromCsv(csvText, {
@@ -56,6 +61,10 @@ export function CsvBatchTab({
         });
         setBatchResult(result);
         setLastFileName(fileName);
+      } catch (err) {
+        setFileError(
+          `[BP-CSV-00] — ${err instanceof Error ? err.message : String(err)}. Expected: Valid UTF-8 CSV file. Fix: Export template CSV and re-import.`,
+        );
       } finally {
         setIsProcessing(false);
       }
@@ -63,8 +72,14 @@ export function CsvBatchTab({
   };
 
   const handleFile = async (file: File) => {
-    const text = await file.text();
-    runCsvImport(text, file.name, decimalMode);
+    try {
+      const text = await file.text();
+      runCsvImport(text, file.name, decimalMode);
+    } catch (err) {
+      setFileError(
+        `[BP-CSV-00] — ${err instanceof Error ? err.message : String(err)}. Expected: Readable local UTF-8 CSV file. Fix: Check file permissions and retry.`,
+      );
+    }
   };
 
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
@@ -107,11 +122,13 @@ export function CsvBatchTab({
       return;
     }
     setIsProcessing(true);
+    setFileError('');
     window.setTimeout(() => {
       try {
         const cappedPassports = batchResult.validPassports.slice(0, FREE_TIER_MAX_SKUS);
         const entries: ZipInputEntry[] = [];
         const encoder = new TextEncoder();
+        const usedDirs = new Set<string>();
 
         const batchManifest: Array<{
           sku: string;
@@ -119,19 +136,25 @@ export function CsvBatchTab({
           gs1DigitalLinkUri: string;
         }> = [];
 
-        for (const passport of cappedPassports) {
+        for (let idx = 0; idx < cappedPassports.length; idx += 1) {
+          const passport = cappedPassports[idx]!;
           const single = exportStaticPassportZip(passport, { accessTier: 'public' });
-          const dir = sanitizeSlug(passport.generalProductInfo.batteryUniqueIdentifier);
+          const baseDir = sanitizeSlug(passport.generalProductInfo.batteryUniqueIdentifier);
+          let dir = baseDir;
+          if (usedDirs.has(dir)) {
+            dir = `${baseDir}-${idx + 1}`;
+          }
+          usedDirs.add(dir);
+
           batchManifest.push({
             sku: passport.generalProductInfo.batteryUniqueIdentifier,
             directory: dir,
             gs1DigitalLinkUri: passport.passportGovernance.gs1DigitalLinkUri,
           });
-          entries.push(
-            { name: `${dir}/index.html`, bytes: encoder.encode(single.html) },
-            { name: `${dir}/passport.jsonld`, bytes: encoder.encode(single.jsonLd) },
-            { name: `${dir}/label.pdf`, bytes: single.labelPdf },
-          );
+
+          for (const subEntry of readZipEntries(single.zipBytes)) {
+            entries.push({ name: `${dir}/${subEntry.name}`, bytes: subEntry.bytes });
+          }
         }
 
         const manifestBytes = encoder.encode(
@@ -151,12 +174,7 @@ export function CsvBatchTab({
         const zipBytes = createZipArchive(entries);
         const fileName = `openbatterypass-batch-${cappedPassports.length}sku.zip`;
         triggerBrowserDownload(zipBytes, fileName, 'application/zip');
-        setExportStatus(
-          formatMessage(t.preview.lastExportStatus, {
-            file: fileName,
-            size: formatByteSize(zipBytes.length),
-          }),
-        );
+        setExportInfo({ file: fileName, sizeBytes: zipBytes.length });
       } finally {
         setIsProcessing(false);
       }
@@ -176,7 +194,13 @@ export function CsvBatchTab({
             <select
               aria-label={t.batch.decimalSelectLabel}
               value={decimalMode}
-              onChange={(e) => setDecimalMode(e.target.value as DecimalSeparatorMode)}
+              onChange={(e) => {
+                const nextMode = e.target.value as DecimalSeparatorMode;
+                setDecimalMode(nextMode);
+                if (lastCsvText !== null) {
+                  runCsvImport(lastCsvText, lastFileName || 'batch.csv', nextMode);
+                }
+              }}
               className="h-7 rounded-sm border border-[#CBD5E1] bg-white px-2 text-xs text-[#0F172A] focus:border-[#0F766E] focus:outline-none"
             >
               <option value="auto">{t.batch.decimalAuto}</option>
@@ -251,7 +275,7 @@ export function CsvBatchTab({
               className="inline-flex h-8 items-center gap-1.5 rounded-sm border border-[#E2E8F0] bg-white px-3 text-xs font-medium text-[#0F172A] hover:bg-[#F8FAFC]"
             >
               <FileSpreadsheet className="size-3.5 text-[#0F766E]" strokeWidth={1.75} />
-              <span>{t.batch.downloadDemoCsv}</span>
+              <span>{t.batch.loadDemoCsvBtn}</span>
             </button>
           </div>
         </div>
@@ -292,6 +316,12 @@ export function CsvBatchTab({
         >
           <Loader2 className="size-4 animate-spin text-[#0F766E]" strokeWidth={1.75} />
           <span>{t.batch.processingCsv}</span>
+        </div>
+      )}
+
+      {fileError && (
+        <div className="mono-code rounded-sm border border-[#FECACA] bg-white px-3 py-2 text-[11px] text-[#DC2626] break-words">
+          {fileError}
         </div>
       )}
 
@@ -343,8 +373,13 @@ export function CsvBatchTab({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="mono-code text-[11px] text-[#475569]">{lastFileName}</span>
             <div className="flex flex-wrap items-center gap-2">
-              {exportStatus && (
-                <span className="mono-code text-[11px] text-[#059669]">{exportStatus}</span>
+              {exportInfo && (
+                <span className="mono-code text-[11px] text-[#059669]">
+                  {formatMessage(t.preview.lastExportStatus, {
+                    file: exportInfo.file,
+                    size: formatByteSize(exportInfo.sizeBytes),
+                  })}
+                </span>
               )}
               <button
                 type="button"
@@ -384,87 +419,96 @@ export function CsvBatchTab({
           )}
 
           {/* Dense Row-level Table */}
-          <div className="overflow-x-auto rounded-sm border border-[#E2E8F0]">
-            <table className="w-full border-collapse text-left text-xs">
-              <thead>
-                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold uppercase tracking-wider text-[#475569]">
-                  <th className="px-2.5 py-2 text-right">{t.batch.colRow}</th>
-                  <th className="px-2.5 py-2">{t.batch.colUid}</th>
-                  <th className="px-2.5 py-2 text-right">{t.batch.colCompleteness}</th>
-                  <th className="px-2.5 py-2">{t.batch.colStatus}</th>
-                  <th className="px-2.5 py-2">{t.batch.colDiagnostics}</th>
-                  <th className="px-2.5 py-2 text-right">{t.batch.colAction}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E2E8F0]">
-                {batchResult.rows.map((row) => (
-                  <tr key={row.rowNumber} className="align-top hover:bg-[#F8FAFC]">
-                    <td className="mono-code px-2.5 py-2 text-right text-[#475569] tabular-nums">
-                      {row.rowNumber}
-                    </td>
-                    <td className="mono-code px-2.5 py-2 font-medium text-[#0F172A] break-all">
-                      {row.batteryUniqueIdentifier ?? '—'}
-                    </td>
-                    <td className="mono-code px-2.5 py-2 text-right text-[#0F172A] tabular-nums">
-                      {row.mandatoryCompleted}/{row.mandatoryTotal}
-                    </td>
-                    <td className="px-2.5 py-2 whitespace-nowrap">
-                      {row.isValid ? (
-                        <span className="inline-flex items-center gap-1 rounded-sm border border-[#A7F3D0] px-1.5 py-0.5 text-[11px] font-medium text-[#059669]">
-                          <CheckCircle2 className="size-3" strokeWidth={1.75} />
-                          <span>{t.batch.statusValid}</span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-sm border border-[#FECACA] px-1.5 py-0.5 text-[11px] font-medium text-[#DC2626]">
-                          <AlertCircle className="size-3" strokeWidth={1.75} />
-                          <span>{t.batch.statusInvalid}</span>
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-2.5 py-2 min-w-[240px]">
-                      {row.errors.length === 0 && row.warnings.length === 0 ? (
-                        <span className="text-[11px] text-[#059669]">0</span>
-                      ) : (
-                        <div className="space-y-1">
-                          {row.errors.slice(0, 3).map((err, idx) => (
-                            <div
-                              key={`e-${idx}`}
-                              className="mono-code text-[11px] text-[#DC2626] break-words"
-                            >
-                              {err.message}
-                            </div>
-                          ))}
-                          {row.errors.length > 3 && (
-                            <div className="mono-code text-[10px] text-[#475569]">
-                              +{row.errors.length - 3}
+          {batchResult.rows.length > 0 && (
+            <div className="overflow-x-auto rounded-sm border border-[#E2E8F0]">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold uppercase tracking-wider text-[#475569]">
+                    <th className="px-2.5 py-2 text-right">{t.batch.colRow}</th>
+                    <th className="px-2.5 py-2">{t.batch.colUid}</th>
+                    <th className="px-2.5 py-2 text-right">{t.batch.colCompleteness}</th>
+                    <th className="px-2.5 py-2">{t.batch.colStatus}</th>
+                    <th className="px-2.5 py-2">{t.batch.colDiagnostics}</th>
+                    <th className="px-2.5 py-2 text-right">{t.batch.colAction}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {batchResult.rows.map((row) => {
+                    const rowSpecificErrors = row.errors.filter(
+                      (err) => err.rowNumber === row.rowNumber,
+                    );
+                    const displayedErrors =
+                      rowSpecificErrors.length > 0 ? rowSpecificErrors : row.errors;
+                    return (
+                      <tr key={row.rowNumber} className="align-top hover:bg-[#F8FAFC]">
+                        <td className="mono-code px-2.5 py-2 text-right text-[#475569] tabular-nums">
+                          {row.rowNumber}
+                        </td>
+                        <td className="mono-code px-2.5 py-2 font-medium text-[#0F172A] break-all">
+                          {row.batteryUniqueIdentifier ?? '—'}
+                        </td>
+                        <td className="mono-code px-2.5 py-2 text-right text-[#0F172A] tabular-nums">
+                          {row.mandatoryCompleted}/{row.mandatoryTotal}
+                        </td>
+                        <td className="px-2.5 py-2 whitespace-nowrap">
+                          {row.isValid ? (
+                            <span className="inline-flex items-center gap-1 rounded-sm border border-[#A7F3D0] px-1.5 py-0.5 text-[11px] font-medium text-[#059669]">
+                              <CheckCircle2 className="size-3" strokeWidth={1.75} />
+                              <span>{t.batch.statusValid}</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-sm border border-[#FECACA] px-1.5 py-0.5 text-[11px] font-medium text-[#DC2626]">
+                              <AlertCircle className="size-3" strokeWidth={1.75} />
+                              <span>{t.batch.statusInvalid}</span>
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-2.5 py-2 min-w-[240px]">
+                          {displayedErrors.length === 0 && row.warnings.length === 0 ? (
+                            <span className="text-[11px] text-[#059669]">0</span>
+                          ) : (
+                            <div className="space-y-1">
+                              {displayedErrors.slice(0, 3).map((err, idx) => (
+                                <div
+                                  key={`e-${idx}`}
+                                  className="mono-code text-[11px] text-[#DC2626] break-words"
+                                >
+                                  {err.message}
+                                </div>
+                              ))}
+                              {displayedErrors.length > 3 && (
+                                <div className="mono-code text-[10px] text-[#475569]">
+                                  +{displayedErrors.length - 3}
+                                </div>
+                              )}
+                              {row.warnings.slice(0, 2).map((warn, idx) => (
+                                <div
+                                  key={`w-${idx}`}
+                                  className="mono-code flex items-start gap-1 text-[11px] text-[#B45309] break-words"
+                                >
+                                  <AlertTriangle className="size-3 mt-0.5 shrink-0" strokeWidth={1.75} />
+                                  <span>{warn.message}</span>
+                                </div>
+                              ))}
                             </div>
                           )}
-                          {row.warnings.slice(0, 2).map((warn, idx) => (
-                            <div
-                              key={`w-${idx}`}
-                              className="mono-code flex items-start gap-1 text-[11px] text-[#B45309] break-words"
-                            >
-                              <AlertTriangle className="size-3 mt-0.5 shrink-0" strokeWidth={1.75} />
-                              <span>{warn.message}</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-2.5 py-2 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => onLoadRowIntoEditor(coerceDraftRecordForInput(row.rawRecord))}
-                        className="inline-flex h-7 items-center rounded-sm border border-[#CBD5E1] bg-white px-2 text-[11px] font-medium text-[#0F766E] hover:bg-[#F0FDFA]"
-                      >
-                        {t.batch.loadIntoEditor}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        </td>
+                        <td className="px-2.5 py-2 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => onLoadRowIntoEditor(coerceDraftRecordForInput(row.rawRecord))}
+                            className="inline-flex h-7 items-center rounded-sm border border-[#CBD5E1] bg-white px-2 text-[11px] font-medium text-[#0F766E] hover:bg-[#F0FDFA]"
+                          >
+                            {t.batch.loadIntoEditor}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </section>

@@ -75,6 +75,7 @@ export const de: TranslationBundle = {
     validationBlockedBanner:
       '{errors} blockierende(r) Fehler und {warnings} Warnung(en) bei {mandatoryDone}/{mandatoryTotal} Pflichtpunkten.',
     autoSyncGs1: 'GS1-GTIN prüfen',
+    jumpToField: 'Zum Feld',
   },
   batch: {
     title: 'CSV-Stapelcompiler (Lokal im Browser)',
@@ -84,7 +85,8 @@ export const de: TranslationBundle = {
     dropzoneHint: '100 % lokale Verarbeitung im Arbeitsspeicher. Keine Server-Uploads.',
     selectFileBtn: 'CSV-Datei wählen',
     downloadTemplateCsv: 'Leere CSV-Vorlage laden',
-    downloadDemoCsv: '3-SKU-DEMO-CSV laden',
+    downloadDemoCsv: '3-SKU-DEMO-CSV herunterladen',
+    loadDemoCsvBtn: '3-SKU-DEMO-CSV importieren',
     decimalSelectLabel: 'Dezimalformat',
     decimalAuto: 'Dezimalzeichen: Auto',
     decimalDot: 'Dezimalzeichen: Punkt (.)',
@@ -99,7 +101,7 @@ export const de: TranslationBundle = {
       'Der Browser-ZIP-Batch-Export ist auf 5 SKUs begrenzt, um Speicherausfälle im Browser-Tab zu vermeiden. Benötigen Sie statische Erzeugung für 1.000+ SKUs oder White-Label-Vorlagen?',
     freeCapTruncated:
       'Die Eingabe enthält {total} Zeilen. Die Browser-Vorschau hat gemäß kostenlosem Limit die ersten {max} SKUs verarbeitet.',
-    openWaitlistBtn: '79-$ Pro-Local-CLI-Warteliste',
+    openWaitlistBtn: 'Pro-Local-CLI-Warteliste (79 $)',
     exportBatchZip: 'Gültiges Stapel-ZIP exportieren ({count}/{max})',
     colRow: 'Zeile',
     colUid: 'Batteriekennung',
@@ -259,6 +261,14 @@ export const de: TranslationBundle = {
       description:
         'GS1-Digital-Link-URI, Datenträgerformat, Schemaversion und dynamischer Aktualisierungszeitstempel.',
     },
+  },
+  units: {
+    months: 'Monate',
+    cycles: 'Zyklen',
+    years: 'Jahre',
+    events: 'Ereignisse',
+    degC: '°C',
+    mOhm: 'mΩ',
   },
   fields: {
     'BP-GEN-01': 'Eindeutige Batteriekennung',
