@@ -83,3 +83,11 @@
   1. `SPEC.md` updated with finalized UI color tokens (`#FFFFFF`, `#F8FAFC`, `#E2E8F0`, `#0F766E`, `#059669`, `#D97706`, `#DC2626`, `#4338CA`), desktop/mobile 3-tab layout, Day-1 monetization hooks, and browser memory warning boundary.
   2. Open PRs awaiting review/merge on GitHub: PR #1 (`rohit/c1-validator`, CI green) and PR #2 (`core`, CI green, 45/45 unit tests passing).
   3. **Known Module-Naming / Feature Delta:** PR #2 (`core`) currently places the CSV and export modules at `src/core/csv.ts` (dot decimals) and `src/core/exporter.ts`, whereas finalized `SPEC.md` specifies `src/core/csv-importer.ts` (including European comma `,` decimal parsing) and split `src/core/jsonld.ts` + `src/core/static-exporter.ts`. Align those module paths/re-exports and European decimal support before DR integrates UI tickets `#8 U3` and `#9 U4`.
+
+---
+
+### 2026-12-27 — Docs Sync (BOARD.md Checklist Format on main)
+- **Account:** Rohit
+- **Branch:** `main`
+- **Files Touched:** `BOARD.md`, `HANDOFF.md`
+- **Summary:** Updated `BOARD.md` to the execution-queue checklist (`Account 1` / `Account 2`) with `#1 T0` checked (`[x]`) and `#2`–`#10` queued (`[ ]`) pending PR merge and UI/QA execution.

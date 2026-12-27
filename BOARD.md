@@ -1,14 +1,25 @@
-# BOARD.md — OpenBatteryPass Studio Delivery Board
+# BOARD.md — OpenBatteryPass Studio Execution Queue
 
-| Ticket | ID | Scope | Owner | Status | Primary Deliverables |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **#1** | `T0` | Bootstrap, Control Docs, Foundation Schema & Samples | Rohit | `DONE` | Vite+React+TS+Tailwind+shadcn scaffold, CI, `AGENTS.md`, `SPEC.md`, `BOARD.md`, `HANDOFF.md`, `src/core/types.ts`, `src/core/samples.ts`, `tests/core/schema.test.ts` |
-| **#2** | `C1` | Core Validator & Tier Projection Engine | Rohit | `TODO` | `src/core/validator.ts`, `tests/core/validator.test.ts` |
-| **#3** | `C2` | GS1 Digital Link QR & Data Matrix Carrier Engine | Rohit | `TODO` | `src/core/gs1.ts`, `tests/core/gs1.test.ts` |
-| **#4** | `C3` | Client-Side CSV Batch Importer & Compiler | Rohit | `TODO` | `src/core/csv-importer.ts`, `tests/core/csv-importer.test.ts` |
-| **#5** | `C4` | JSON-LD Serializer, Static ZIP & PDF Label Exporter | Rohit | `TODO` | `src/core/jsonld.ts`, `src/core/static-exporter.ts`, `tests/core/export.test.ts` |
-| **#6** | `U1` | Tool-First Workbench Shell & 5-State Chrome | DR | `TODO` | `src/ui/**` workbench layout, top bar, SKU selector, sample loader |
-| **#7** | `U2` | 8-Category Dense Passport Editor & Tier Badges | DR | `TODO` | `src/ui/**` 92-attribute tabular editor, inline `[Field ID]` diagnostics |
-| **#8** | `U3` | Mobile Public/Tiered Preview & Export Drawer | DR | `TODO` | `src/ui/**` mobile passport frame, JSON-LD/ZIP/PDF/QR downloads |
-| **#9** | `U4` | i18n (`en`/`de`/`fr`/`zh`), CSV UI & Commercial CTAs | DR | `TODO` | `src/i18n/**`, CSV upload mapper UI, Consulting & Pro CLI ($79) CTAs |
-| **#10** | `Q1+Q2` | End-to-End QA Suite & Public Documentation | DR / Shared | `TODO` | `tests/e2e/**`, production `README.md` |
+## Ownership & Branch Rules
+- Account 1 (`Rohit`) owns `src/core/**` and `tests/core/**` (Core logic track).
+- Account 2 (`DR`) owns `src/ui/**`, `src/i18n/**`, `public/**`, and `tests/e2e/**` (UI & QA track).
+- One GitHub Issue = One PR = One fresh Remote Agent run.
+
+## Foundation (Sequential First — Unblocks Both Tracks)
+- [x] **#1 T0 [Acc 1]** `src/core/types.ts` & `src/core/samples.ts`: Zod schema (92 attributes, 8 categories, 3 access tiers) + 3 `DEMO` sample packs + `tests/core/schema.test.ts`. Merge FIRST.
+
+## Parallel Build Track
+### Account 1 (`src/core/**`)
+- [ ] **#2 C1** `src/core/validator.ts`: EU Guidance v2.0 (71 mandatory fields) validator, tier check, completeness score + unit tests.
+- [ ] **#3 C2** `src/core/gs1.ts`: GS1 Digital Link URI, GTIN check-digit math, SVG/PNG QR + ISO/IEC 16022 Data Matrix generators + unit tests.
+- [ ] **#4 C3** `src/core/csv-importer.ts`: Client-side CSV parser (`.` / `,` decimals, `;` / `,` delimiters, UTF-8) with row-level errors + unit tests.
+- [ ] **#5 C4** `src/core/jsonld.ts` & `src/core/static-exporter.ts`: JSON-LD serializer, self-contained HTML+JSON-LD ZIP bundle, print-ready Label PDF + unit tests.
+
+### Account 2 (`src/ui/**`, `src/i18n/**`)
+- [ ] **#6 U1** Tool-first workbench shell (`#0F766E` accent, `IBM Plex`, zero hero), `Runs locally in browser` status, 1-click sample loader, footer `Report Bug` + `Copy Error Details` error boundary.
+- [ ] **#7 U2** 8-category left checklist, compact center spec editor (3-tier outline tags, `tabular-nums`), live completeness bar, 5-state validation feedback.
+- [ ] **#8 U3** Right live mobile passport card, GS1 QR/Data Matrix label preview, and 3 export buttons (`Label PDF`, `Static ZIP`, `JSON-LD`) + mobile tab collapse.
+- [ ] **#9 U4** Native `en`/`de`/`fr`/`zh` locales, CSV drag-drop batch screen (5-SKU free cap warning), and unobtrusive Consulting / Pro CLI ($79 waitlist) hooks.
+
+## Final QA & Release
+- [ ] **#10 Q1+Q2** (`/swarm` optional) Full E2E verification, DE/ZH overflow check, Network tab zero-upload audit, offline ZIP test checklist, and production `README.md` with live `pages.dev` URL.
