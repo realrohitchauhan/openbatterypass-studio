@@ -42,7 +42,7 @@ export function DiagnosticsPanel({
         ) : (
           <AlertCircle className="size-4 shrink-0 text-[#DC2626] mt-0.5" strokeWidth={1.75} />
         )}
-        <div className="font-medium text-[#0F172A]">
+        <div className="font-medium text-[#0F172A] tabular-nums">
           {report.isValid && report.mandatoryCompleted === report.mandatoryTotal
             ? t.editor.fullPassportValidBanner
             : formatMessage(t.editor.validationBlockedBanner, {

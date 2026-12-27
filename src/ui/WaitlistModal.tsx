@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type RefObject } from 'react';
 import { Check, Copy, ExternalLink, Terminal, X } from 'lucide-react';
 import { Dialog } from 'radix-ui';
 import type { TranslationBundle } from '@/i18n/types.ts';
@@ -10,6 +10,7 @@ interface WaitlistModalProps {
   readonly onOpenChange: (open: boolean) => void;
   readonly t: TranslationBundle;
   readonly detectedRowCount?: number;
+  readonly returnFocusTo?: RefObject<HTMLElement | null>;
 }
 
 export function WaitlistModal({
@@ -17,6 +18,7 @@ export function WaitlistModal({
   onOpenChange,
   t,
   detectedRowCount,
+  returnFocusTo,
 }: WaitlistModalProps) {
   const [copied, setCopied] = useState(false);
 
@@ -38,7 +40,15 @@ export function WaitlistModal({
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-[#0F172A]/35" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-md border border-[#E2E8F0] bg-white p-5 focus:outline-none">
+        <Dialog.Content
+          onCloseAutoFocus={(e) => {
+            if (returnFocusTo?.current) {
+              e.preventDefault();
+              returnFocusTo.current.focus();
+            }
+          }}
+          className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-md border border-[#E2E8F0] bg-white p-5 focus:outline-none"
+        >
           <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] pb-3">
             <div className="flex items-start gap-2.5">
               <Terminal className="size-4 text-[#0F766E] mt-0.5 shrink-0" strokeWidth={1.75} />
