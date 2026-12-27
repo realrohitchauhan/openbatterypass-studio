@@ -178,6 +178,7 @@ export interface TranslationBundle {
     readonly fullPassportValidBanner: string;
     readonly validationBlockedBanner: string;
     readonly autoSyncGs1: string;
+    readonly jumpToField: string;
   };
   readonly batch: {
     readonly title: string;
@@ -187,6 +188,7 @@ export interface TranslationBundle {
     readonly selectFileBtn: string;
     readonly downloadTemplateCsv: string;
     readonly downloadDemoCsv: string;
+    readonly loadDemoCsvBtn: string;
     readonly decimalSelectLabel: string;
     readonly decimalAuto: string;
     readonly decimalDot: string;
@@ -281,5 +283,6 @@ export interface TranslationBundle {
     readonly dataCarrierTypes: Record<DataCarrierType, string>;
   };
   readonly categories: Record<PassportCategoryId, { readonly title: string; readonly description: string }>;
+  readonly units: Readonly<Record<string, string>>;
   readonly fields: Record<BatteryPassFieldId, string>;
 }

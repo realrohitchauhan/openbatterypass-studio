@@ -41,6 +41,7 @@ export function App() {
   const [mobileTab, setMobileTab] = useState<MobileTab>('edit');
   const [waitlistOpen, setWaitlistOpen] = useState(false);
   const [waitlistRowCount, setWaitlistRowCount] = useState<number | undefined>(undefined);
+  const [focusTarget, setFocusTarget] = useState<{ fieldId: string; nonce: number } | null>(null);
 
   const t = useMemo(() => getTranslations(locale), [locale]);
 
@@ -66,17 +67,20 @@ export function App() {
     setDraft(clonePassportAsDraft(sample.passport));
     setActiveSampleId(sample.id);
     setCenterMode('editor');
+    setFocusTarget(null);
   };
 
   const handleInitializeBlank = () => {
     setDraft(createBlankPassportDraft());
     setActiveSampleId(null);
     setCenterMode('editor');
+    setFocusTarget(null);
   };
 
   const handleClear = () => {
     setDraft(null);
     setActiveSampleId(null);
+    setFocusTarget(null);
   };
 
   const handleUpdateField = (path: string, value: unknown) => {
@@ -103,11 +107,21 @@ export function App() {
     setActiveSampleId(null);
     setCenterMode('editor');
     setMobileTab('edit');
+    setFocusTarget(null);
   };
 
   const handleOpenWaitlistModal = (detectedRows?: number) => {
     setWaitlistRowCount(detectedRows);
     setWaitlistOpen(true);
+  };
+
+  const handleJumpToIssue = (category: PassportCategoryId, fieldId?: string) => {
+    setActiveCategory(category);
+    setCenterMode('editor');
+    setMobileTab('edit');
+    if (fieldId) {
+      setFocusTarget((prev) => ({ fieldId, nonce: (prev?.nonce ?? 0) + 1 }));
+    }
   };
 
   const errorCount = validationReport?.issues.filter((i) => i.severity === 'error').length ?? 0;
@@ -192,11 +206,7 @@ export function App() {
                   t={t}
                   hasDraft={draft !== null}
                   report={validationReport}
-                  onJumpToCategory={(cat) => {
-                    setActiveCategory(cat);
-                    setCenterMode('editor');
-                    setMobileTab('edit');
-                  }}
+                  onJumpToCategory={handleJumpToIssue}
                 />
               </div>
             </div>
@@ -288,10 +298,12 @@ export function App() {
                   draft={draft}
                   activeCategory={activeCategory}
                   report={validationReport}
+                  focusTarget={focusTarget}
                   onUpdateField={handleUpdateField}
                   onSelectSample={handleSelectSample}
                   onInitializeBlank={handleInitializeBlank}
                   onSwitchToCsvTab={() => setCenterMode('csv')}
+                  onJumpToIssue={handleJumpToIssue}
                 />
               )}
 
@@ -308,10 +320,7 @@ export function App() {
                   t={t}
                   hasDraft={draft !== null}
                   report={validationReport}
-                  onJumpToCategory={(cat) => {
-                    setActiveCategory(cat);
-                    setCenterMode('editor');
-                  }}
+                  onJumpToCategory={handleJumpToIssue}
                 />
               )}
             </div>

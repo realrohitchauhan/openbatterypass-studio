@@ -15,7 +15,7 @@ const TIER_STYLES: Record<AccessTier, string> = {
 export function TierTag({ tier, t }: TierTagProps) {
   return (
     <span
-      className={`mono-code inline-flex items-center rounded-sm border px-1.5 py-0.5 text-[10px] font-medium leading-none whitespace-nowrap ${TIER_STYLES[tier]}`}
+      className={`mono-code inline-flex items-center rounded-sm border px-1.5 py-[3px] text-[10px] font-medium leading-[1.25] whitespace-nowrap ${TIER_STYLES[tier]}`}
     >
       {t.enums.accessTiers[tier]}
     </span>

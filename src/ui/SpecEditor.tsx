@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  ArrowUpRight,
   CheckCircle2,
   Database,
   FilePlus2,
@@ -23,7 +24,12 @@ import {
   type PassportFieldMeta,
 } from '@/core/types.ts';
 import type { ValidationIssue, ValidationReport } from '@/core/validator.ts';
-import { formatMessage, getLocalizedFieldLabel, type TranslationBundle } from '@/i18n/index.ts';
+import {
+  formatMessage,
+  getLocalizedFieldLabel,
+  getLocalizedUnit,
+  type TranslationBundle,
+} from '@/i18n/index.ts';
 import {
   getDraftFieldValue,
   parseHazardousList,
@@ -39,10 +45,12 @@ interface SpecEditorProps {
   readonly draft: PassportDraft | null;
   readonly activeCategory: PassportCategoryId;
   readonly report: ValidationReport | null;
+  readonly focusTarget?: { fieldId: string; nonce: number } | null;
   readonly onUpdateField: (path: string, value: unknown) => void;
   readonly onSelectSample: (sample: SamplePassportEntry) => void;
   readonly onInitializeBlank: () => void;
   readonly onSwitchToCsvTab: () => void;
+  readonly onJumpToIssue?: (category: PassportCategoryId, fieldId: string) => void;
 }
 
 const NUMBER_PATHS = new Set<string>([
@@ -121,13 +129,32 @@ export function SpecEditor({
   draft,
   activeCategory,
   report,
+  focusTarget,
   onUpdateField,
   onSelectSample,
   onInitializeBlank,
   onSwitchToCsvTab,
+  onJumpToIssue,
 }: SpecEditorProps) {
   const [filterMode, setFilterMode] = useState<EditorFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [dismissedFocusNonce, setDismissedFocusNonce] = useState<number | null>(null);
+
+  const activeFocusFieldId =
+    focusTarget && focusTarget.nonce !== dismissedFocusNonce ? focusTarget.fieldId : null;
+
+  useEffect(() => {
+    if (!focusTarget || typeof document === 'undefined') {
+      return;
+    }
+    const el =
+      document.getElementById(`field-${focusTarget.fieldId}`) ??
+      document.getElementById(`field-${focusTarget.fieldId}-min`);
+    if (el) {
+      el.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      el.focus({ preventScroll: true });
+    }
+  }, [focusTarget]);
 
   const categoryFields = useMemo(() => getFieldsByCategory(activeCategory), [activeCategory]);
 
@@ -147,6 +174,9 @@ export function SpecEditor({
   const filteredFields = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return categoryFields.filter((field) => {
+      if (activeFocusFieldId === field.id) {
+        return true;
+      }
       if (filterMode === 'mandatory' && !field.mandatory) {
         return false;
       }
@@ -163,7 +193,7 @@ export function SpecEditor({
       }
       return true;
     });
-  }, [categoryFields, filterMode, issuesByFieldId, searchQuery, t]);
+  }, [activeFocusFieldId, categoryFields, filterMode, issuesByFieldId, searchQuery, t]);
 
   // State 1: Empty State (explicit zero-data state with 1-click DEMO sample loaders)
   if (!draft) {
@@ -228,36 +258,55 @@ export function SpecEditor({
   const catBreakdown = report?.categoryBreakdown[activeCategory];
   const errorCount = report?.issues.filter((i) => i.severity === 'error').length ?? 0;
   const warningCount = report?.issues.filter((i) => i.severity === 'warning').length ?? 0;
+  const firstBlockingIssue =
+    report?.issues.find((i) => i.severity === 'error') ?? report?.issues[0] ?? null;
 
   return (
     <section className="space-y-3">
       {/* Global Validation Banner (State 3 Error vs State 4 Success) */}
-      {report && (
-        <div
-          role="status"
-          className={`flex items-start gap-2.5 rounded-sm border px-3 py-2 text-xs ${
-            report.isValid && report.mandatoryCompleted === report.mandatoryTotal
-              ? 'border-[#A7F3D0] border-l-2 border-l-[#059669] bg-white text-[#0F172A]'
-              : 'border-[#FECACA] border-l-2 border-l-[#DC2626] bg-white text-[#0F172A]'
-          }`}
-        >
-          {report.isValid && report.mandatoryCompleted === report.mandatoryTotal ? (
+      {report &&
+        (report.isValid && report.mandatoryCompleted === report.mandatoryTotal ? (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 rounded-sm border border-[#A7F3D0] border-l-2 border-l-[#059669] bg-white px-3 py-2 text-xs text-[#0F172A]"
+          >
             <CheckCircle2 className="size-4 shrink-0 text-[#059669] mt-0.5" strokeWidth={1.75} />
-          ) : (
-            <AlertCircle className="size-4 shrink-0 text-[#DC2626] mt-0.5" strokeWidth={1.75} />
-          )}
-          <span className="font-medium leading-snug">
-            {report.isValid && report.mandatoryCompleted === report.mandatoryTotal
-              ? t.editor.fullPassportValidBanner
-              : formatMessage(t.editor.validationBlockedBanner, {
+            <span className="font-medium leading-snug">{t.editor.fullPassportValidBanner}</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={!firstBlockingIssue}
+            onClick={() => {
+              if (!firstBlockingIssue) {
+                return;
+              }
+              setFilterMode('all');
+              setSearchQuery('');
+              setDismissedFocusNonce(null);
+              onJumpToIssue?.(firstBlockingIssue.category, firstBlockingIssue.fieldId);
+            }}
+            className="flex w-full items-center justify-between gap-2.5 rounded-sm border border-[#FECACA] border-l-2 border-l-[#DC2626] bg-white px-3 py-2 text-left text-xs text-[#0F172A] hover:bg-[#FEF2F2]/40 disabled:cursor-default"
+          >
+            <span className="flex min-w-0 items-start gap-2.5">
+              <AlertCircle className="size-4 shrink-0 text-[#DC2626] mt-0.5" strokeWidth={1.75} />
+              <span className="font-medium leading-snug">
+                {formatMessage(t.editor.validationBlockedBanner, {
                   errors: errorCount,
                   warnings: warningCount,
                   mandatoryDone: report.mandatoryCompleted,
                   mandatoryTotal: report.mandatoryTotal,
                 })}
-          </span>
-        </div>
-      )}
+              </span>
+            </span>
+            {firstBlockingIssue && (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-medium text-[#0F766E]">
+                <span className="mono-code">{firstBlockingIssue.fieldId}</span>
+                <ArrowUpRight className="size-3" strokeWidth={1.75} />
+              </span>
+            )}
+          </button>
+        ))}
 
       {/* Category Header + Filters */}
       <div className="rounded-md border border-[#E2E8F0] bg-white">
@@ -293,7 +342,10 @@ export function SpecEditor({
                 <button
                   key={mode}
                   type="button"
-                  onClick={() => setFilterMode(mode)}
+                  onClick={() => {
+                    setFilterMode(mode);
+                    setDismissedFocusNonce(focusTarget?.nonce ?? null);
+                  }}
                   className={`h-6 rounded-[3px] px-2 text-[11px] font-medium ${
                     filterMode === mode
                       ? 'bg-[#0F766E] text-white'
@@ -313,7 +365,10 @@ export function SpecEditor({
               <input
                 type="search"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setDismissedFocusNonce(focusTarget?.nonce ?? null);
+                }}
                 placeholder={t.editor.searchPlaceholder}
                 aria-label={t.editor.searchPlaceholder}
                 className="h-7 w-full rounded-sm border border-[#E2E8F0] bg-white pl-8 pr-2.5 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0F766E] focus:outline-none"
@@ -358,6 +413,7 @@ function SpecFieldRow({ t, field, value, issues, onChange }: SpecFieldRowProps) 
   const hasError = issues.some((i) => i.severity === 'error');
   const hasWarning = !hasError && issues.some((i) => i.severity === 'warning');
   const localizedLabel = getLocalizedFieldLabel(t, field.id, field.label);
+  const localizedUnit = getLocalizedUnit(t, field.unit);
   const inputId = `field-${field.id}`;
 
   const rowBorder = hasError
@@ -377,7 +433,7 @@ function SpecFieldRow({ t, field, value, issues, onChange }: SpecFieldRowProps) 
             </span>
             <TierTag tier={field.accessTier} t={t} />
             <span
-              className={`rounded-sm border px-1.5 py-0.5 text-[10px] font-medium leading-none ${
+              className={`rounded-sm border px-1.5 py-[3px] text-[10px] font-medium leading-[1.25] ${
                 field.mandatory
                   ? 'border-[#CBD5E1] text-[#0F172A]'
                   : 'border-[#E2E8F0] text-[#64748B]'
@@ -385,8 +441,8 @@ function SpecFieldRow({ t, field, value, issues, onChange }: SpecFieldRowProps) 
             >
               {field.mandatory ? t.editor.mandatoryTag : t.editor.optionalTag}
             </span>
-            {field.unit && (
-              <span className="mono-code text-[10px] text-[#475569]">[{field.unit}]</span>
+            {localizedUnit && (
+              <span className="mono-code text-[10px] text-[#475569]">[{localizedUnit}]</span>
             )}
           </div>
 
@@ -616,6 +672,7 @@ function FieldControl({ id, t, field, value, hasError, onChange }: FieldControlP
   // Numeric & integer controls
   if (NUMBER_PATHS.has(field.path) || INTEGER_PATHS.has(field.path)) {
     const isInt = INTEGER_PATHS.has(field.path);
+    const localizedUnit = getLocalizedUnit(t, field.unit);
     return (
       <div className="flex items-center gap-1.5">
         <NumericInput
@@ -625,9 +682,9 @@ function FieldControl({ id, t, field, value, hasError, onChange }: FieldControlP
           className={`${baseClass} mono-code text-right tabular-nums`}
           onChange={onChange}
         />
-        {field.unit && (
+        {localizedUnit && (
           <span className="mono-code w-16 shrink-0 text-[11px] text-[#475569]">
-            {field.unit}
+            {localizedUnit}
           </span>
         )}
       </div>

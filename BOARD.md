@@ -22,4 +22,4 @@
 - [x] **#9 U4** Native `en`/`de`/`fr`/`zh` locales, CSV drag-drop batch screen (5-SKU free cap warning), and unobtrusive Consulting / Pro CLI ($79 waitlist) hooks.
 
 ## Final QA & Release
-- [ ] **#10 Q1+Q2** (`/swarm` optional) Full E2E verification, DE/ZH overflow check, Network tab zero-upload audit, offline ZIP test checklist, and production `README.md` with live `pages.dev` URL.
+- [x] **#10 Q1+Q2** (`/swarm` optional) Full E2E verification, DE/ZH overflow check, Network tab zero-upload audit, offline ZIP test checklist, and production `README.md` with live `pages.dev` URL.

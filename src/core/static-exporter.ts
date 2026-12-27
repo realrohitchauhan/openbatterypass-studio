@@ -57,35 +57,21 @@ const UTF8_DECODER = new TextDecoder();
 // ============================================================================
 
 function toAsciiWinAnsi(text: string): string {
-  return text.replace(/[^\x20-\x7e]/g, (ch) => {
-    switch (ch) {
-      case '—':
-      case '–':
-        return '-';
-      case '·':
-        return '.';
-      case '≤':
-        return '<=';
-      case '≥':
-        return '>=';
-      case 'ä':
-        return 'ae';
-      case 'ö':
-        return 'oe';
-      case 'ü':
-        return 'ue';
-      case 'Ä':
-        return 'Ae';
-      case 'Ö':
-        return 'Oe';
-      case 'Ü':
-        return 'Ue';
-      case 'ß':
-        return 'ss';
-      default:
-        return '?';
-    }
-  });
+  const expandedGerman = text
+    .replaceAll('—', '-')
+    .replaceAll('–', '-')
+    .replaceAll('·', '.')
+    .replaceAll('≤', '<=')
+    .replaceAll('≥', '>=')
+    .replaceAll('ä', 'ae')
+    .replaceAll('ö', 'oe')
+    .replaceAll('ü', 'ue')
+    .replaceAll('Ä', 'Ae')
+    .replaceAll('Ö', 'Oe')
+    .replaceAll('Ü', 'Ue')
+    .replaceAll('ß', 'ss');
+  const foldedLatin = expandedGerman.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return foldedLatin.replace(/[^\x20-\x7e]/g, '?');
 }
 
 function escapePdfLiteral(text: string): string {

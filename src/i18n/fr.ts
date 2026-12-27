@@ -75,6 +75,7 @@ export const fr: TranslationBundle = {
     validationBlockedBanner:
       '{errors} erreur(s) bloquante(s) et {warnings} avertissement(s) sur {mandatoryDone}/{mandatoryTotal} points obligatoires.',
     autoSyncGs1: 'Vérifier GTIN GS1',
+    jumpToField: 'Aller au champ',
   },
   batch: {
     title: 'Compilateur CSV par lot (côté client)',
@@ -85,6 +86,7 @@ export const fr: TranslationBundle = {
     selectFileBtn: 'Choisir un fichier CSV',
     downloadTemplateCsv: 'Télécharger le modèle CSV vierge',
     downloadDemoCsv: 'Télécharger le CSV DEMO (3 SKU)',
+    loadDemoCsvBtn: 'Charger le CSV DEMO (3 SKU)',
     decimalSelectLabel: 'Format décimal',
     decimalAuto: 'Décimales : Auto',
     decimalDot: 'Décimales : Point (.)',
@@ -259,6 +261,14 @@ export const fr: TranslationBundle = {
       description:
         'URI du support GS1 Digital Link, format du support physique, version du schéma et horodatage.',
     },
+  },
+  units: {
+    months: 'mois',
+    cycles: 'cycles',
+    years: 'ans',
+    events: 'événements',
+    degC: '°C',
+    mOhm: 'mΩ',
   },
   fields: {
     'BP-GEN-01': 'Identifiant unique de la batterie',
