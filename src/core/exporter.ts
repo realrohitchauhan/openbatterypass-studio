@@ -1,0 +1,698 @@
+import {
+  PASSPORT_CATEGORIES,
+  getFieldsByCategory,
+  type AccessTier,
+  type BatteryPassport,
+  type DataCarrierType,
+  type PassportCategoryId,
+} from './types.ts';
+import { crc32, generateCarrierArtifacts } from './gs1.ts';
+import { projectPassportByAccessTier } from './validator.ts';
+
+export interface JsonLdExportOptions {
+  readonly accessTier?: AccessTier;
+  readonly pretty?: boolean;
+}
+
+export interface PassportJsonLdDocument {
+  readonly '@context': readonly [string, Readonly<Record<string, string>>];
+  readonly '@id': string;
+  readonly '@type': readonly [string, string];
+  readonly schemaVersion: '2.0.0';
+  readonly accessTier: AccessTier;
+  readonly gs1DigitalLink: string;
+  readonly visibleFieldCount: number;
+  readonly redactedFieldCount: number;
+  readonly data: Partial<Record<PassportCategoryId, Record<string, unknown>>>;
+}
+
+export interface PdfLabelOptions {
+  readonly pageSize?: 'label_105x74' | 'a4';
+  readonly carrierType?: DataCarrierType;
+}
+
+export interface StaticZipOptions {
+  readonly accessTier?: AccessTier;
+  readonly carrierType?: DataCarrierType;
+  readonly generatedAt?: Date;
+}
+
+export interface ZipManifestEntry {
+  readonly path: string;
+  readonly sizeBytes: number;
+  readonly crc32Hex: string;
+}
+
+export interface StaticZipArtifact {
+  readonly fileName: string;
+  readonly accessTier: AccessTier;
+  readonly zipBytes: Uint8Array;
+  readonly files: readonly ZipManifestEntry[];
+  readonly html: string;
+  readonly jsonLd: string;
+  readonly labelPdf: Uint8Array;
+}
+
+export interface ZipInputEntry {
+  readonly name: string;
+  readonly bytes: Uint8Array;
+  readonly modifiedAt?: Date;
+}
+
+export interface ParsedZipEntry {
+  readonly name: string;
+  readonly bytes: Uint8Array;
+  readonly crc32: number;
+  readonly uncompressedSize: number;
+}
+
+const UTF8_ENCODER = new TextEncoder();
+const UTF8_DECODER = new TextDecoder();
+
+// ============================================================================
+// 1. JSON-LD Serializer (BatteryPass v2.0 / EU 2023/1542)
+// ============================================================================
+
+export function exportPassportToJsonLd(
+  passport: BatteryPassport,
+  options: JsonLdExportOptions = {},
+): PassportJsonLdDocument {
+  const accessTier = options.accessTier ?? 'authorities';
+  const projection = projectPassportByAccessTier(passport, accessTier);
+
+  return {
+    '@context': [
+      'https://www.w3.org/ns/credentials/v2',
+      {
+        bp: 'https://w3id.org/batterypass/v2/',
+        eu2023: 'https://data.europa.eu/eli/reg/2023/1542/',
+        gs1: 'https://gs1.org/voc/',
+        xsd: 'http://www.w3.org/2001/XMLSchema#',
+        generalProductInfo: 'bp:generalProductInfo',
+        labelsCertifications: 'bp:labelsCertifications',
+        carbonFootprint: 'bp:carbonFootprint',
+        supplyChainDueDiligence: 'bp:supplyChainDueDiligence',
+        materialComposition: 'bp:materialComposition',
+        circularityRecycledContent: 'bp:circularityRecycledContent',
+        performanceDurability: 'bp:performanceDurability',
+        passportGovernance: 'bp:passportGovernance',
+      },
+    ],
+    '@id': passport.generalProductInfo.passportIdentifier,
+    '@type': ['eu2023:BatteryPassport', 'bp:BatteryPassV2'],
+    schemaVersion: passport.passportGovernance.passportSchemaVersion,
+    accessTier,
+    gs1DigitalLink: passport.passportGovernance.gs1DigitalLinkUri,
+    visibleFieldCount: projection.visibleFieldCount,
+    redactedFieldCount: projection.redactedFieldCount,
+    data: projection.data,
+  };
+}
+
+export function serializePassportJsonLd(
+  passport: BatteryPassport,
+  options: JsonLdExportOptions = {},
+): string {
+  const doc = exportPassportToJsonLd(passport, options);
+  return options.pretty === false ? JSON.stringify(doc) : `${JSON.stringify(doc, null, 2)}\n`;
+}
+
+// ============================================================================
+// 2. Pure TypeScript Vector PDF 1.4 Label Generator
+// ============================================================================
+
+function toAsciiWinAnsi(text: string): string {
+  // Replace non-printable / non-Latin1 safely for standard Type1 Helvetica/Courier
+  return text.replace(/[^\x20-\x7e]/g, (ch) => {
+    switch (ch) {
+      case '—':
+      case '–':
+        return '-';
+      case '·':
+        return '.';
+      case '≤':
+        return '<=';
+      case '≥':
+        return '>=';
+      default:
+        return '?';
+    }
+  });
+}
+
+function escapePdfLiteral(text: string): string {
+  return toAsciiWinAnsi(text)
+    .replaceAll('\\', '\\\\')
+    .replaceAll('(', '\\(')
+    .replaceAll(')', '\\)');
+}
+
+function wrapTextByChars(text: string, maxChars: number): string[] {
+  const clean = text.trim();
+  if (clean.length <= maxChars) {
+    return [clean];
+  }
+  const lines: string[] = [];
+  let cursor = 0;
+  while (cursor < clean.length) {
+    lines.push(clean.slice(cursor, cursor + maxChars));
+    cursor += maxChars;
+  }
+  return lines;
+}
+
+export function generateLabelPdf(
+  passport: BatteryPassport,
+  options: PdfLabelOptions = {},
+): Uint8Array {
+  const pageSize = options.pageSize ?? 'label_105x74';
+  const pageWidth = pageSize === 'a4' ? 595.28 : 297.64; // 105mm = 297.64pt
+  const pageHeight = pageSize === 'a4' ? 841.89 : 209.76; // 74mm = 209.76pt
+
+  const carrier = generateCarrierArtifacts(passport, {
+    carrierType: options.carrierType ?? passport.passportGovernance.dataCarrierType,
+  });
+
+  const gen = passport.generalProductInfo;
+  const cfp = passport.carbonFootprint;
+  const prf = passport.performanceDurability;
+  const lbl = passport.labelsCertifications;
+
+  const ops: string[] = [];
+
+  // Label origin (centered on A4 if A4 selected, or full 105x74mm canvas)
+  const labelW = 297.64;
+  const labelH = 209.76;
+  const ox = pageSize === 'a4' ? (pageWidth - labelW) / 2 : 0;
+  const oy = pageSize === 'a4' ? pageHeight - labelH - 48 : 0;
+
+  // Outer card background & 1pt border
+  ops.push('1 1 1 rg');
+  ops.push(`${ox.toFixed(2)} ${oy.toFixed(2)} ${labelW.toFixed(2)} ${labelH.toFixed(2)} re f`);
+  ops.push('0.796 0.835 0.882 RG 0.75 w');
+  ops.push(
+    `${(ox + 6).toFixed(2)} ${(oy + 6).toFixed(2)} ${(labelW - 12).toFixed(2)} ${(labelH - 12).toFixed(2)} re S`,
+  );
+
+  // Header band (#0F766E Deep Industrial Teal)
+  const headerH = 22;
+  const headerY = oy + labelH - 6 - headerH;
+  ops.push('0.059 0.463 0.431 rg');
+  ops.push(`${(ox + 6).toFixed(2)} ${headerY.toFixed(2)} ${(labelW - 12).toFixed(2)} ${headerH} re f`);
+
+  // Header title text
+  ops.push('BT /F2 8 Tf 1 1 1 rg');
+  ops.push(
+    `1 0 0 1 ${(ox + 12).toFixed(2)} ${(headerY + 7.5).toFixed(2)} Tm (EU BATTERY PASSPORT | REG. (EU) 2023/1542) Tj ET`,
+  );
+
+  // Category tag on header right
+  const catLabel =
+    gen.batteryCategory === 'INDUSTRIAL_GT_2KWH' ? 'IND >2KWH' : gen.batteryCategory;
+  ops.push('BT /F2 8 Tf 1 1 1 rg');
+  ops.push(
+    `1 0 0 1 ${(ox + labelW - 62).toFixed(2)} ${(headerY + 7.5).toFixed(2)} Tm (${escapePdfLiteral(catLabel)}) Tj ET`,
+  );
+
+  // Vector 2D Data Carrier box on left side
+  const matrixBoxSize = 96;
+  const matrixOriginX = ox + 14;
+  const matrixOriginY = headerY - 12 - matrixBoxSize;
+  const quiet = carrier.matrix.kind === 'qr_code' ? 2 : 1;
+  const totalGrid = carrier.matrix.cols + quiet * 2;
+  const modPt = matrixBoxSize / totalGrid;
+
+  ops.push('0.059 0.090 0.165 rg');
+  for (let r = 0; r < carrier.matrix.rows; r += 1) {
+    for (let c = 0; c < carrier.matrix.cols; c += 1) {
+      if (!carrier.matrix.modules[r * carrier.matrix.cols + c]) {
+        continue;
+      }
+      const x = matrixOriginX + (c + quiet) * modPt;
+      const y = matrixOriginY + (totalGrid - 1 - (r + quiet)) * modPt;
+      ops.push(`${x.toFixed(3)} ${y.toFixed(3)} ${modPt.toFixed(3)} ${modPt.toFixed(3)} re f`);
+    }
+  }
+
+  // Carrier caption under matrix
+  ops.push('BT /F3 6 Tf 0.278 0.333 0.412 rg');
+  ops.push(
+    `1 0 0 1 ${matrixOriginX.toFixed(2)} ${(matrixOriginY - 9).toFixed(2)} Tm (${escapePdfLiteral(carrier.matrix.versionLabel)}) Tj ET`,
+  );
+
+  // Right-side compliance metadata column
+  const textX = ox + 120;
+  let lineY = headerY - 16;
+
+  const drawText = (font: '/F1' | '/F2' | '/F3', size: number, rgb: string, text: string, y: number) => {
+    ops.push(`BT ${font} ${size} Tf ${rgb} rg`);
+    ops.push(`1 0 0 1 ${textX.toFixed(2)} ${y.toFixed(2)} Tm (${escapePdfLiteral(text)}) Tj ET`);
+  };
+
+  drawText('/F2', 8.5, '0.059 0.090 0.165', gen.batteryModelName.slice(0, 34), lineY);
+  lineY -= 12;
+  drawText('/F1', 7, '0.278 0.333 0.412', `Mfg: ${gen.manufacturerName.slice(0, 34)} (${gen.manufacturingCountryCode})`, lineY);
+  lineY -= 11;
+  drawText('/F3', 6.8, '0.059 0.090 0.165', `ID: ${gen.batteryUniqueIdentifier.slice(0, 31)}`, lineY);
+  lineY -= 11;
+  drawText(
+    '/F1',
+    7,
+    '0.059 0.090 0.165',
+    `Spec: ${prf.ratedEnergyKwh} kWh | ${prf.nominalVoltageV} V | ${gen.batteryWeightKg} kg | ${passport.materialComposition.batteryChemistry}`,
+    lineY,
+  );
+  lineY -= 11;
+  drawText(
+    '/F1',
+    7,
+    '0.059 0.090 0.165',
+    `CFP: ${cfp.carbonFootprintPerKwhKgCo2e} kgCO2e/kWh (Class ${cfp.carbonFootprintPerformanceClass})`,
+    lineY,
+  );
+  lineY -= 11;
+  drawText(
+    '/F1',
+    6.8,
+    '0.278 0.333 0.412',
+    `Marks: ${lbl.ceMarkingPresent ? '[CE]' : '[NO-CE]'} ${lbl.separateCollectionSymbol ? '[WEEE-BIN]' : '[NO-BIN]'} Cd/Pb: ${lbl.cadmiumLeadSymbol}`,
+    lineY,
+  );
+  lineY -= 11;
+  drawText('/F1', 6.8, '0.278 0.333 0.412', `Mfg Date: ${gen.manufacturingDate} | Status: ${gen.batteryStatus}`, lineY);
+
+  // Footer GS1 Digital Link URI strip
+  const footerLineY = oy + 26;
+  ops.push('0.886 0.910 0.941 RG 0.5 w');
+  ops.push(`${(ox + 12).toFixed(2)} ${(footerLineY + 9).toFixed(2)} ${(labelW - 24).toFixed(2)} 0 re S`);
+  const uriLines = wrapTextByChars(carrier.digitalLinkUri, 68).slice(0, 2);
+  let uriY = footerLineY;
+  for (const uriLine of uriLines) {
+    ops.push('BT /F3 5.8 Tf 0.059 0.463 0.431 rg');
+    ops.push(`1 0 0 1 ${(ox + 14).toFixed(2)} ${uriY.toFixed(2)} Tm (${escapePdfLiteral(uriLine)}) Tj ET`);
+    uriY -= 8.5;
+  }
+
+  const streamContent = `${ops.join('\n')}\n`;
+  const streamBytes = UTF8_ENCODER.encode(streamContent);
+
+  const objects: Uint8Array[] = [
+    UTF8_ENCODER.encode('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n'),
+    UTF8_ENCODER.encode('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n'),
+    UTF8_ENCODER.encode(
+      `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth.toFixed(2)} ${pageHeight.toFixed(2)}] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 6 0 R >> >> /Contents 7 0 R >>\nendobj\n`,
+    ),
+    UTF8_ENCODER.encode('4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n'),
+    UTF8_ENCODER.encode('5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n'),
+    UTF8_ENCODER.encode('6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>\nendobj\n'),
+  ];
+
+  const streamHead = UTF8_ENCODER.encode(`7 0 obj\n<< /Length ${streamBytes.length} >>\nstream\n`);
+  const streamTail = UTF8_ENCODER.encode('endstream\nendobj\n');
+  const obj7 = new Uint8Array(streamHead.length + streamBytes.length + streamTail.length);
+  obj7.set(streamHead, 0);
+  obj7.set(streamBytes, streamHead.length);
+  obj7.set(streamTail, streamHead.length + streamBytes.length);
+  objects.push(obj7);
+
+  const pdfHeader = new Uint8Array([
+    0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, // %PDF-1.4\n
+    0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a, // binary comment
+  ]);
+
+  const chunks: Uint8Array[] = [pdfHeader];
+  const offsets: number[] = [];
+  let offset = pdfHeader.length;
+
+  for (const objBytes of objects) {
+    offsets.push(offset);
+    chunks.push(objBytes);
+    offset += objBytes.length;
+  }
+
+  const xrefOffset = offset;
+  const xrefLines = [`xref\n0 ${objects.length + 1}\n`, '0000000000 65535 f \n'];
+  for (const off of offsets) {
+    xrefLines.push(`${String(off).padStart(10, '0')} 00000 n \n`);
+  }
+  const trailer =
+    `${xrefLines.join('')}` +
+    `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\n` +
+    `startxref\n${xrefOffset}\n%%EOF\n`;
+  chunks.push(UTF8_ENCODER.encode(trailer));
+
+  const totalSize = chunks.reduce((sum, part) => sum + part.length, 0);
+  const out = new Uint8Array(totalSize);
+  let pos = 0;
+  for (const part of chunks) {
+    out.set(part, pos);
+    pos += part.length;
+  }
+  return out;
+}
+
+// ============================================================================
+// 3. PKZIP Archive Builder & Reader (Pure TypeScript, STORE method + CRC-32)
+// ============================================================================
+
+function toDosTimeDate(date: Date): { dosTime: number; dosDate: number } {
+  const year = Math.max(1980, Math.min(2107, date.getUTCFullYear()));
+  const month = date.getUTCMonth() + 1;
+  const day = date.getUTCDate();
+  const hours = date.getUTCHours();
+  const minutes = date.getUTCMinutes();
+  const seconds = Math.floor(date.getUTCSeconds() / 2);
+
+  const dosTime = ((hours & 0x1f) << 11) | ((minutes & 0x3f) << 5) | (seconds & 0x1f);
+  const dosDate = (((year - 1980) & 0x7f) << 9) | ((month & 0x0f) << 5) | (day & 0x1f);
+  return { dosTime, dosDate };
+}
+
+export function createZipArchive(entries: readonly ZipInputEntry[]): Uint8Array {
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let localOffset = 0;
+
+  for (const entry of entries) {
+    const nameBytes = UTF8_ENCODER.encode(entry.name);
+    const data = entry.bytes;
+    const checksum = crc32(data);
+    const { dosTime, dosDate } = toDosTimeDate(entry.modifiedAt ?? new Date('2026-12-27T00:00:00Z'));
+
+    // Local file header (30 bytes + name)
+    const localHeader = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(localHeader.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true); // version needed 2.0
+    lv.setUint16(6, 0x0800, true); // UTF-8 filename flag
+    lv.setUint16(8, 0, true); // compression method: 0 (STORE)
+    lv.setUint16(10, dosTime, true);
+    lv.setUint16(12, dosDate, true);
+    lv.setUint32(14, checksum, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    localHeader.set(nameBytes, 30);
+
+    // Central directory header (46 bytes + name)
+    const centralHeader = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(centralHeader.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(4, (3 << 8) | 20, true); // UNIX + v2.0
+    cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true);
+    cv.setUint16(10, 0, true);
+    cv.setUint16(12, dosTime, true);
+    cv.setUint16(14, dosDate, true);
+    cv.setUint32(16, checksum, true);
+    cv.setUint32(20, data.length, true);
+    cv.setUint32(24, data.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0o100644 << 16, true);
+    cv.setUint32(42, localOffset, true);
+    centralHeader.set(nameBytes, 46);
+
+    localParts.push(localHeader, data);
+    centralParts.push(centralHeader);
+    localOffset += localHeader.length + data.length;
+  }
+
+  const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, localOffset, true);
+  ev.setUint16(20, 0, true);
+
+  const totalBytes = localOffset + centralSize + eocd.length;
+  const archive = new Uint8Array(totalBytes);
+  let cursor = 0;
+  for (const part of [...localParts, ...centralParts, eocd]) {
+    archive.set(part, cursor);
+    cursor += part.length;
+  }
+  return archive;
+}
+
+export function readZipEntries(zipBytes: Uint8Array): ParsedZipEntry[] {
+  const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
+  let eocdOffset = -1;
+  for (let i = zipBytes.length - 22; i >= Math.max(0, zipBytes.length - 65557); i -= 1) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset === -1) {
+    throw new Error('Invalid ZIP archive: End of Central Directory signature not found');
+  }
+
+  const entryCount = view.getUint16(eocdOffset + 10, true);
+  let cdOffset = view.getUint32(eocdOffset + 16, true);
+  const parsed: ParsedZipEntry[] = [];
+
+  for (let i = 0; i < entryCount; i += 1) {
+    if (view.getUint32(cdOffset, true) !== 0x02014b50) {
+      throw new Error(`Invalid ZIP central directory signature at offset ${cdOffset}`);
+    }
+    const checksum = view.getUint32(cdOffset + 16, true);
+    const compSize = view.getUint32(cdOffset + 20, true);
+    const uncompSize = view.getUint32(cdOffset + 24, true);
+    const nameLen = view.getUint16(cdOffset + 28, true);
+    const extraLen = view.getUint16(cdOffset + 30, true);
+    const commentLen = view.getUint16(cdOffset + 32, true);
+    const localOff = view.getUint32(cdOffset + 42, true);
+
+    const name = UTF8_DECODER.decode(zipBytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
+    const localNameLen = view.getUint16(localOff + 26, true);
+    const localExtraLen = view.getUint16(localOff + 28, true);
+    const dataStart = localOff + 30 + localNameLen + localExtraLen;
+    const bytes = zipBytes.slice(dataStart, dataStart + compSize);
+
+    parsed.push({
+      name,
+      bytes,
+      crc32: checksum,
+      uncompressedSize: uncompSize,
+    });
+    cdOffset += 46 + nameLen + extraLen + commentLen;
+  }
+
+  return parsed;
+}
+
+// ============================================================================
+// 4. Static Self-Contained HTML + JSON-LD Micro-Site ZIP Exporter
+// ============================================================================
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+function formatFieldValueForHtml(value: unknown, unit?: string): string {
+  if (value === undefined || value === null) {
+    return '—';
+  }
+  if (typeof value === 'boolean') {
+    return value ? 'Yes' : 'No';
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      return 'None declared';
+    }
+    if (typeof value[0] === 'object') {
+      return value
+        .map((entry) => {
+          const item = entry as Record<string, unknown>;
+          return `${String(item.substanceName ?? '')} (CAS ${String(item.casNumber ?? '')}, ${String(item.concentrationPct ?? '')}%)`;
+        })
+        .join('; ');
+    }
+    return value.map(String).join(', ');
+  }
+  if (typeof value === 'object') {
+    const range = value as Record<string, unknown>;
+    if ('minC' in range && 'maxC' in range) {
+      return `${String(range.minC)} .. ${String(range.maxC)} degC`;
+    }
+    return JSON.stringify(value);
+  }
+  const str = String(value);
+  if (str.startsWith('https://') || str.startsWith('http://')) {
+    return `<a href="${escapeHtml(str)}" rel="noopener noreferrer" target="_blank">${escapeHtml(str)}</a>`;
+  }
+  return unit ? `${escapeHtml(str)} <span class="unit">${escapeHtml(unit)}</span>` : escapeHtml(str);
+}
+
+function renderStaticPassportHtml(
+  passport: BatteryPassport,
+  accessTier: AccessTier,
+  carrierSvg: string,
+): string {
+  const projection = projectPassportByAccessTier(passport, accessTier);
+  const gen = passport.generalProductInfo;
+
+  const sectionsHtml = PASSPORT_CATEGORIES.map((catMeta) => {
+    const catData = projection.data[catMeta.id];
+    const fields = getFieldsByCategory(catMeta.id);
+    const rows = fields
+      .filter((f) => catData && f.path.split('.')[1]! in catData)
+      .map((field) => {
+        const leafKey = field.path.split('.')[1]!;
+        const val = catData![leafKey];
+        const renderedVal = formatFieldValueForHtml(val, field.unit);
+        return `<tr><td class="mono fid">${escapeHtml(field.id)}</td><td>${escapeHtml(field.label)}</td><td><span class="tier tier-${escapeHtml(field.accessTier)}">${escapeHtml(field.accessTier)}</span></td><td class="mono val">${renderedVal}</td></tr>`;
+      })
+      .join('\n');
+
+    if (!rows) {
+      return '';
+    }
+    return `<section class="card"><h2>${catMeta.order}. ${escapeHtml(catMeta.title)}</h2><table><thead><tr><th>Field ID</th><th>Attribute</th><th>Access Tier</th><th>Value</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+  })
+    .filter(Boolean)
+    .join('\n');
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>EU Battery Passport — ${escapeHtml(gen.batteryModelName)}</title>
+<style>
+  :root { color-scheme: light; --bg: #F8FAFC; --surface: #FFFFFF; --border: #E2E8F0; --text: #0F172A; --muted: #475569; --accent: #0F766E; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.45; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px; }
+  .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 16px; margin-bottom: 16px; }
+  .badge { display: inline-block; font-family: "IBM Plex Mono", monospace; font-size: 11px; padding: 2px 8px; border-radius: 4px; background: #CCFBF1; color: var(--accent); border: 1px solid #99F6E4; }
+  .mono { font-family: "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; }
+  .actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 6px 10px; font-size: 12px; border: 1px solid var(--border); border-radius: 4px; color: var(--text); text-decoration: none; background: var(--bg); }
+  .btn-primary { background: var(--accent); color: #FFFFFF; border-color: var(--accent); }
+  .carrier { border: 1px solid var(--border); border-radius: 4px; padding: 8px; background: #FFFFFF; }
+  .carrier svg { display: block; width: 132px; height: 132px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; margin-bottom: 14px; overflow-x: auto; }
+  .card h2 { margin: 0; padding: 10px 14px; font-size: 14px; border-bottom: 1px solid var(--border); background: #F8FAFC; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+  .fid { width: 104px; color: var(--muted); font-size: 12px; }
+  .val { word-break: break-word; }
+  .unit { color: var(--muted); font-size: 12px; }
+  .tier { font-family: "IBM Plex Mono", monospace; font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); white-space: nowrap; }
+  .tier-public { background: #F0FDFA; color: #0F766E; }
+  .tier-legitimate_interest { background: #FEFCE8; color: #854D0E; }
+  .tier-authorities { background: #F1F5F9; color: #334155; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="topbar">
+      <div>
+        <span class="badge">EU 2023/1542 · ANNEX XIII · TIER: ${escapeHtml(accessTier.toUpperCase())}</span>
+        <h1 style="margin:8px 0 4px;font-size:20px;">${escapeHtml(gen.batteryModelName)}</h1>
+        <div class="mono" style="color:#475569;font-size:12px;">${escapeHtml(gen.batteryUniqueIdentifier)} · ${escapeHtml(gen.manufacturerName)}</div>
+        <div class="actions">
+          <a class="btn btn-primary" href="./passport.jsonld">Download JSON-LD</a>
+          <a class="btn" href="./label.pdf">Print Compliance Label (PDF)</a>
+          <a class="btn" href="./carrier.svg">Carrier SVG</a>
+        </div>
+      </div>
+      <div class="carrier" aria-label="GS1 Digital Link Carrier">${carrierSvg}</div>
+    </header>
+    ${sectionsHtml}
+  </main>
+</body>
+</html>
+`;
+}
+
+function sanitizeFileSlug(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'battery-passport';
+}
+
+export function exportStaticPassportZip(
+  passport: BatteryPassport,
+  options: StaticZipOptions = {},
+): StaticZipArtifact {
+  const accessTier = options.accessTier ?? 'public';
+  const carrierType = options.carrierType ?? passport.passportGovernance.dataCarrierType;
+  const generatedAt = options.generatedAt ?? new Date('2026-12-27T00:00:00Z');
+
+  const carrier = generateCarrierArtifacts(passport, { carrierType });
+  const jsonLd = serializePassportJsonLd(passport, { accessTier, pretty: true });
+  const labelPdf = generateLabelPdf(passport, { carrierType });
+  const html = renderStaticPassportHtml(passport, accessTier, carrier.svg);
+
+  const rawEntries: ZipInputEntry[] = [
+    { name: 'index.html', bytes: UTF8_ENCODER.encode(html), modifiedAt: generatedAt },
+    { name: 'passport.jsonld', bytes: UTF8_ENCODER.encode(jsonLd), modifiedAt: generatedAt },
+    { name: 'carrier.svg', bytes: UTF8_ENCODER.encode(carrier.svg), modifiedAt: generatedAt },
+    { name: 'carrier.png', bytes: carrier.png.bytes, modifiedAt: generatedAt },
+    { name: 'label.pdf', bytes: labelPdf, modifiedAt: generatedAt },
+  ];
+
+  const manifestFiles: ZipManifestEntry[] = rawEntries.map((entry) => ({
+    path: entry.name,
+    sizeBytes: entry.bytes.length,
+    crc32Hex: crc32(entry.bytes).toString(16).padStart(8, '0'),
+  }));
+
+  const manifestJson = `${JSON.stringify(
+    {
+      schemaVersion: passport.passportGovernance.passportSchemaVersion,
+      batteryUniqueIdentifier: passport.generalProductInfo.batteryUniqueIdentifier,
+      accessTier,
+      carrierType,
+      gs1DigitalLinkUri: carrier.digitalLinkUri,
+      generatedAt: generatedAt.toISOString(),
+      files: manifestFiles,
+    },
+    null,
+    2,
+  )}\n`;
+
+  const manifestBytes = UTF8_ENCODER.encode(manifestJson);
+  const allEntries: ZipInputEntry[] = [
+    ...rawEntries,
+    { name: 'manifest.json', bytes: manifestBytes, modifiedAt: generatedAt },
+  ];
+  const allManifestFiles: ZipManifestEntry[] = [
+    ...manifestFiles,
+    {
+      path: 'manifest.json',
+      sizeBytes: manifestBytes.length,
+      crc32Hex: crc32(manifestBytes).toString(16).padStart(8, '0'),
+    },
+  ];
+
+  const zipBytes = createZipArchive(allEntries);
+  const slug = sanitizeFileSlug(passport.generalProductInfo.batteryUniqueIdentifier);
+
+  return {
+    fileName: `${slug}-${accessTier}-passport-bundle.zip`,
+    accessTier,
+    zipBytes,
+    files: allManifestFiles,
+    html,
+    jsonLd,
+    labelPdf,
+  };
+}
