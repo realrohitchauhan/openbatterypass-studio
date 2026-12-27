@@ -16,10 +16,10 @@
 - [x] **#5 C4** `src/core/jsonld.ts` & `src/core/static-exporter.ts`: JSON-LD serializer, self-contained HTML+JSON-LD ZIP bundle, print-ready Label PDF + unit tests.
 
 ### Account 2 (`src/ui/**`, `src/i18n/**`)
-- [ ] **#6 U1** Tool-first workbench shell (`#0F766E` accent, `IBM Plex`, zero hero), `Runs locally in browser` status, 1-click sample loader, footer `Report Bug` + `Copy Error Details` error boundary.
-- [ ] **#7 U2** 8-category left checklist, compact center spec editor (3-tier outline tags, `tabular-nums`), live completeness bar, 5-state validation feedback.
-- [ ] **#8 U3** Right live mobile passport card, GS1 QR/Data Matrix label preview, and 3 export buttons (`Label PDF`, `Static ZIP`, `JSON-LD`) + mobile tab collapse.
-- [ ] **#9 U4** Native `en`/`de`/`fr`/`zh` locales, CSV drag-drop batch screen (5-SKU free cap warning), and unobtrusive Consulting / Pro CLI ($79 waitlist) hooks.
+- [x] **#6 U1** Tool-first workbench shell (`#0F766E` accent, `IBM Plex`, zero hero), `Runs locally in browser` status, 1-click sample loader, footer `Report Bug` + `Copy Error Details` error boundary.
+- [x] **#7 U2** 8-category left checklist, compact center spec editor (3-tier outline tags, `tabular-nums`), live completeness bar, 5-state validation feedback.
+- [x] **#8 U3** Right live mobile passport card, GS1 QR/Data Matrix label preview, and 3 export buttons (`Label PDF`, `Static ZIP`, `JSON-LD`) + mobile tab collapse.
+- [x] **#9 U4** Native `en`/`de`/`fr`/`zh` locales, CSV drag-drop batch screen (5-SKU free cap warning), and unobtrusive Consulting / Pro CLI ($79 waitlist) hooks.
 
 ## Final QA & Release
 - [ ] **#10 Q1+Q2** (`/swarm` optional) Full E2E verification, DE/ZH overflow check, Network tab zero-upload audit, offline ZIP test checklist, and production `README.md` with live `pages.dev` URL.
