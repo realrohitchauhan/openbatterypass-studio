@@ -65,3 +65,21 @@
   3. `src/core/samples.ts` exports `DEMO_SAMPLE_PASSPORTS` (plus `DEMO_EV_NMC_PASSPORT`, `DEMO_LMT_LFP_PASSPORT`, and `DEMO_INDUSTRIAL_BESS_PASSPORT`) clearly tagged `DEMO` for 1-click Empty State sample loading.
   4. Note on `tsconfig.json`: `tsconfig.json` includes `["src", "tests", "vite.config.ts"]` directly so `npm run typecheck` (`tsc --noEmit`) checks both application and test files without silent reference skips.
   5. Note on `shadcn/ui`: initialized with Tailwind v4 (`@tailwindcss/vite`) and `radix-nova`; `src/index.css` still retains the default shadcn CSS variables—Ticket `#6 U1` should layer the `AGENTS.md` industrial light-mode theme (`#FFFFFF` / `#F8FAFC`, `#0F766E` accent, `IBM Plex Sans` + `IBM Plex Mono`) in UI/CSS setup while preserving `src/core/**` ownership boundaries.
+
+---
+
+### 2026-12-27 — Docs Sync (SPEC.md Finalization & Open PR Alignment)
+- **Account:** Rohit
+- **Branch:** `main`
+- **Files Touched:**
+  - `SPEC.md`
+  - `HANDOFF.md`
+- **Exact Verify Output (`npm run verify` on `main`):**
+  - `tsc --noEmit`: passed
+  - `eslint .`: passed
+  - `vitest run`: `1` test file passed, `17` tests passed (`tests/core/schema.test.ts`)
+  - `tsc -b && vite build`: `20` modules transformed, built cleanly
+- **Notes for Next Agent (DR & Core Follow-up):**
+  1. `SPEC.md` updated with finalized UI color tokens (`#FFFFFF`, `#F8FAFC`, `#E2E8F0`, `#0F766E`, `#059669`, `#D97706`, `#DC2626`, `#4338CA`), desktop/mobile 3-tab layout, Day-1 monetization hooks, and browser memory warning boundary.
+  2. Open PRs awaiting review/merge on GitHub: PR #1 (`rohit/c1-validator`, CI green) and PR #2 (`core`, CI green, 45/45 unit tests passing).
+  3. **Known Module-Naming / Feature Delta:** PR #2 (`core`) currently places the CSV and export modules at `src/core/csv.ts` (dot decimals) and `src/core/exporter.ts`, whereas finalized `SPEC.md` specifies `src/core/csv-importer.ts` (including European comma `,` decimal parsing) and split `src/core/jsonld.ts` + `src/core/static-exporter.ts`. Align those module paths/re-exports and European decimal support before DR integrates UI tickets `#8 U3` and `#9 U4`.
