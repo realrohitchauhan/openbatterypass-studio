@@ -10,10 +10,10 @@
 
 ## Parallel Build Track
 ### Account 1 (`src/core/**`)
-- [ ] **#2 C1** `src/core/validator.ts`: EU Guidance v2.0 (71 mandatory fields) validator, tier check, completeness score + unit tests.
-- [ ] **#3 C2** `src/core/gs1.ts`: GS1 Digital Link URI, GTIN check-digit math, SVG/PNG QR + ISO/IEC 16022 Data Matrix generators + unit tests.
-- [ ] **#4 C3** `src/core/csv-importer.ts`: Client-side CSV parser (`.` / `,` decimals, `;` / `,` delimiters, UTF-8) with row-level errors + unit tests.
-- [ ] **#5 C4** `src/core/jsonld.ts` & `src/core/static-exporter.ts`: JSON-LD serializer, self-contained HTML+JSON-LD ZIP bundle, print-ready Label PDF + unit tests.
+- [x] **#2 C1** `src/core/validator.ts`: EU Guidance v2.0 (71 mandatory fields) validator, tier check, completeness score + unit tests.
+- [x] **#3 C2** `src/core/gs1.ts`: GS1 Digital Link URI, GTIN check-digit math, SVG/PNG QR + ISO/IEC 16022 Data Matrix generators + unit tests.
+- [x] **#4 C3** `src/core/csv-importer.ts`: Client-side CSV parser (`.` / `,` decimals, `;` / `,` delimiters, UTF-8) with row-level errors + unit tests.
+- [x] **#5 C4** `src/core/jsonld.ts` & `src/core/static-exporter.ts`: JSON-LD serializer, self-contained HTML+JSON-LD ZIP bundle, print-ready Label PDF + unit tests.
 
 ### Account 2 (`src/ui/**`, `src/i18n/**`)
 - [ ] **#6 U1** Tool-first workbench shell (`#0F766E` accent, `IBM Plex`, zero hero), `Runs locally in browser` status, 1-click sample loader, footer `Report Bug` + `Copy Error Details` error boundary.

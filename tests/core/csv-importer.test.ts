@@ -6,24 +6,43 @@ import {
 } from '@/core/samples.ts';
 import {
   FREE_TIER_MAX_SKUS,
+  detectCsvDelimiter,
   exportPassportsToCsv,
   generateCsvTemplate,
   importPassportsFromCsv,
   parseCsvText,
-} from '@/core/csv.ts';
+  parseLocalizedNumber,
+} from '@/core/csv-importer.ts';
 
-describe('RFC-4180 CSV Parser', () => {
+describe('RFC-4180 & European Semicolon CSV Parser', () => {
   it('parses BOM, CRLF, quoted commas, escaped double quotes, and embedded newlines', () => {
     const csv =
       '\uFEFFcolA,colB,colC\r\n"hello, world","quote ""here""","line1\nline2"\r\nplain,123,true\n';
     const parsed = parseCsvText(csv);
 
+    expect(parsed.delimiter).toBe(',');
     expect(parsed.errors).toEqual([]);
     expect(parsed.headers).toEqual(['colA', 'colB', 'colC']);
     expect(parsed.rows).toEqual([
       ['hello, world', 'quote "here"', 'line1\nline2'],
       ['plain', '123', 'true'],
     ]);
+  });
+
+  it('auto-detects semicolon delimiters and handles European comma decimals cleanly', () => {
+    const euHeader = 'a;b;c\r\n"58,4";"4.520,2";"text;kept"\r\n';
+    expect(detectCsvDelimiter(euHeader)).toBe(';');
+
+    const parsed = parseCsvText(euHeader);
+    expect(parsed.delimiter).toBe(';');
+    expect(parsed.rows).toEqual([['58,4', '4.520,2', 'text;kept']]);
+
+    expect(parseLocalizedNumber('58.4', 'auto')).toBe(58.4);
+    expect(parseLocalizedNumber('58,4', 'auto')).toBe(58.4);
+    expect(parseLocalizedNumber('4.520,2', 'auto')).toBe(4520.2);
+    expect(parseLocalizedNumber('4,520.2', 'auto')).toBe(4520.2);
+    expect(parseLocalizedNumber('58,4', 'dot')).toBeNull();
+    expect(parseLocalizedNumber('12,34,56', 'auto')).toBeNull();
   });
 
   it('reports empty CSV and unterminated quotes cleanly', () => {
@@ -39,6 +58,7 @@ describe('BatteryPass CSV Template & Batch Importer', () => {
     const pathCsv = generateCsvTemplate({ includeDemoRows: true, headerFormat: 'path' });
     const importedFromPaths = importPassportsFromCsv(pathCsv);
 
+    expect(importedFromPaths.delimiter).toBe(',');
     expect(importedFromPaths.headerErrors).toEqual([]);
     expect(importedFromPaths.totalRows).toBe(3);
     expect(importedFromPaths.validCount).toBe(3);
@@ -58,6 +78,67 @@ describe('BatteryPass CSV Template & Batch Importer', () => {
     expect(importedFromIds.validPassports[1]).toEqual(DEMO_LMT_LFP_PASSPORT);
   });
 
+  it('round-trips European semicolon-delimited CSV with comma decimals and UTF-8 umlauts/CJK', () => {
+    const utf8Ev = structuredClone(DEMO_EV_NMC_PASSPORT);
+    utf8Ev.generalProductInfo.manufacturerName = 'Müller Speichertechnik GmbH (DEMO)';
+    utf8Ev.generalProductInfo.manufacturerAddress = 'Industriestraße 42, 71034 Böblingen, Deutschland';
+    utf8Ev.generalProductInfo.manufacturingPlantName = '宁德新能源电池工厂 — 磷酸铁锂/三元产线 (DEMO)';
+
+    const utf8Lmt = structuredClone(DEMO_LMT_LFP_PASSPORT);
+    utf8Lmt.generalProductInfo.manufacturerName = 'Énergie Mobilité SAS (DEMO)';
+
+    const euCsv = exportPassportsToCsv([utf8Ev, utf8Lmt], {
+      delimiter: ';',
+      decimalSeparator: ',',
+      headerFormat: 'path',
+    });
+
+    expect(euCsv).toContain(';58,4;');
+    expect(euCsv).toContain(';4520,2;');
+    expect(euCsv).toContain('Industriestraße 42, 71034 Böblingen');
+    expect(euCsv).toContain('宁德新能源电池工厂');
+
+    const imported = importPassportsFromCsv(`\uFEFF${euCsv}`);
+    expect(imported.delimiter).toBe(';');
+    expect(imported.headerErrors).toEqual([]);
+    expect(imported.validCount).toBe(2);
+    expect(imported.errorRowCount).toBe(0);
+    expect(imported.validPassports[0]).toEqual(utf8Ev);
+    expect(imported.validPassports[1]).toEqual(utf8Lmt);
+  });
+
+  it('supports European comma decimals inside temperature ranges and hazardous tuples', () => {
+    const euCsv = exportPassportsToCsv([DEMO_EV_NMC_PASSPORT], {
+      delimiter: ';',
+      decimalSeparator: ',',
+    });
+    const parsed = parseCsvText(euCsv);
+    const headers = [...parsed.headers];
+    const row = [...parsed.rows[0]!];
+
+    const hazCol = headers.indexOf('materialComposition.hazardousSubstancesDeclared');
+    const tempCol = headers.indexOf('performanceDurability.temperatureRangeOperatingC');
+    const cyclesCol = headers.indexOf('performanceDurability.expectedLifetimeCycles');
+
+    row[hazCol] = 'Lithium hexafluorophosphate (LiPF6)|21324-40-3|1,85|Acute Tox. 3';
+    row[tempCol] = '-25,5..55,5';
+    row[cyclesCol] = '1800,0';
+
+    const quoteSemi = (cell: string) =>
+      /[;"\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+    const rebuilt = `${headers.map(quoteSemi).join(';')}\n${row.map(quoteSemi).join(';')}\n`;
+    const result = importPassportsFromCsv(rebuilt);
+    expect(result.validCount).toBe(1);
+    expect(result.validPassports[0]!.materialComposition.hazardousSubstancesDeclared[0]!.concentrationPct).toBe(
+      1.85,
+    );
+    expect(result.validPassports[0]!.performanceDurability.temperatureRangeOperatingC).toEqual({
+      minC: -25.5,
+      maxC: 55.5,
+    });
+    expect(result.validPassports[0]!.performanceDurability.expectedLifetimeCycles).toBe(1800);
+  });
+
   it('emits accurate row-level coercion and validation errors without dropping valid sibling rows', () => {
     const baseCsv = exportPassportsToCsv([
       DEMO_EV_NMC_PASSPORT,
@@ -73,13 +154,11 @@ describe('BatteryPass CSV Template & Batch Importer', () => {
     const dismantleCol = headers.indexOf('circularityRecycledContent.dismantlingManualUrl');
     const recycledCoCol = headers.indexOf('circularityRecycledContent.recycledCobaltSharePct');
 
-    // Corrupt row 2 (CSV line 3): non-numeric weight + invalid boolean
     rows[1]![weightCol] = 'not-a-number';
     rows[1]![ceCol] = 'maybe';
 
-    // Corrupt row 3 (CSV line 4): missing mandatory URL + out-of-range percentage
     rows[2]![dismantleCol] = '';
-    rows[2]![recycledCoCol] = '145';
+    rows[2]![recycledCoCol] = '145,5';
 
     const serialized = [
       headers.join(','),

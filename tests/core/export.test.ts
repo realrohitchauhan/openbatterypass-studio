@@ -5,17 +5,16 @@ import {
   DEMO_LMT_LFP_PASSPORT,
 } from '@/core/samples.ts';
 import { crc32 } from '@/core/gs1.ts';
+import { exportPassportToJsonLd, serializePassportJsonLd } from '@/core/jsonld.ts';
 import {
-  exportPassportToJsonLd,
   exportStaticPassportZip,
   generateLabelPdf,
   readZipEntries,
-  serializePassportJsonLd,
-} from '@/core/exporter.ts';
+} from '@/core/static-exporter.ts';
 
 const DECODER = new TextDecoder();
 
-describe('JSON-LD Exporter', () => {
+describe('JSON-LD Exporter (src/core/jsonld.ts)', () => {
   it('serializes valid BatteryPass v2.0 JSON-LD with Annex XIII tier projection', () => {
     const publicDoc = exportPassportToJsonLd(DEMO_EV_NMC_PASSPORT, { accessTier: 'public' });
     expect(publicDoc['@id']).toBe(DEMO_EV_NMC_PASSPORT.generalProductInfo.passportIdentifier);
@@ -33,8 +32,8 @@ describe('JSON-LD Exporter', () => {
   });
 });
 
-describe('Printable EU Label PDF Generator', () => {
-  it('generates valid PDF 1.4 binary with exact xref offsets for QR and Data Matrix labels', () => {
+describe('Printable EU Label PDF Generator (src/core/static-exporter.ts)', () => {
+  it('generates valid PDF 1.4 binary with vector separate-collection symbol and exact xref offsets', () => {
     for (const [passport, pageSize] of [
       [DEMO_EV_NMC_PASSPORT, 'label_105x74'] as const,
       [DEMO_LMT_LFP_PASSPORT, 'a4'] as const,
@@ -48,6 +47,8 @@ describe('Printable EU Label PDF Generator', () => {
       expect(pdfText).toContain('/Type /Catalog');
       expect(pdfText).toContain('/Type /Page');
       expect(pdfText).toContain('EU BATTERY PASSPORT | REG. (EU) 2023/1542');
+      expect(pdfText).toContain('Separate Collection Required');
+      expect(pdfText).toContain('(CE) Tj');
       expect(pdfText).toContain(passport.generalProductInfo.batteryUniqueIdentifier);
 
       const startxrefMatch = /startxref\n(\d+)\n%%EOF\n$/.exec(pdfText);
@@ -58,7 +59,7 @@ describe('Printable EU Label PDF Generator', () => {
   });
 });
 
-describe('Static HTML + JSON-LD ZIP Bundle Exporter', () => {
+describe('Static HTML + JSON-LD ZIP Bundle Exporter (src/core/static-exporter.ts)', () => {
   it('packages valid PKZIP with matching CRC-32s, HTML, JSON-LD, SVG, PNG, PDF, and manifest', () => {
     const bundle = exportStaticPassportZip(DEMO_EV_NMC_PASSPORT, { accessTier: 'public' });
 

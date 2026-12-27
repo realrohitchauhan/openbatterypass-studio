@@ -4,27 +4,10 @@ import {
   type AccessTier,
   type BatteryPassport,
   type DataCarrierType,
-  type PassportCategoryId,
 } from './types.ts';
 import { crc32, generateCarrierArtifacts } from './gs1.ts';
+import { serializePassportJsonLd } from './jsonld.ts';
 import { projectPassportByAccessTier } from './validator.ts';
-
-export interface JsonLdExportOptions {
-  readonly accessTier?: AccessTier;
-  readonly pretty?: boolean;
-}
-
-export interface PassportJsonLdDocument {
-  readonly '@context': readonly [string, Readonly<Record<string, string>>];
-  readonly '@id': string;
-  readonly '@type': readonly [string, string];
-  readonly schemaVersion: '2.0.0';
-  readonly accessTier: AccessTier;
-  readonly gs1DigitalLink: string;
-  readonly visibleFieldCount: number;
-  readonly redactedFieldCount: number;
-  readonly data: Partial<Record<PassportCategoryId, Record<string, unknown>>>;
-}
 
 export interface PdfLabelOptions {
   readonly pageSize?: 'label_105x74' | 'a4';
@@ -70,59 +53,10 @@ const UTF8_ENCODER = new TextEncoder();
 const UTF8_DECODER = new TextDecoder();
 
 // ============================================================================
-// 1. JSON-LD Serializer (BatteryPass v2.0 / EU 2023/1542)
-// ============================================================================
-
-export function exportPassportToJsonLd(
-  passport: BatteryPassport,
-  options: JsonLdExportOptions = {},
-): PassportJsonLdDocument {
-  const accessTier = options.accessTier ?? 'authorities';
-  const projection = projectPassportByAccessTier(passport, accessTier);
-
-  return {
-    '@context': [
-      'https://www.w3.org/ns/credentials/v2',
-      {
-        bp: 'https://w3id.org/batterypass/v2/',
-        eu2023: 'https://data.europa.eu/eli/reg/2023/1542/',
-        gs1: 'https://gs1.org/voc/',
-        xsd: 'http://www.w3.org/2001/XMLSchema#',
-        generalProductInfo: 'bp:generalProductInfo',
-        labelsCertifications: 'bp:labelsCertifications',
-        carbonFootprint: 'bp:carbonFootprint',
-        supplyChainDueDiligence: 'bp:supplyChainDueDiligence',
-        materialComposition: 'bp:materialComposition',
-        circularityRecycledContent: 'bp:circularityRecycledContent',
-        performanceDurability: 'bp:performanceDurability',
-        passportGovernance: 'bp:passportGovernance',
-      },
-    ],
-    '@id': passport.generalProductInfo.passportIdentifier,
-    '@type': ['eu2023:BatteryPassport', 'bp:BatteryPassV2'],
-    schemaVersion: passport.passportGovernance.passportSchemaVersion,
-    accessTier,
-    gs1DigitalLink: passport.passportGovernance.gs1DigitalLinkUri,
-    visibleFieldCount: projection.visibleFieldCount,
-    redactedFieldCount: projection.redactedFieldCount,
-    data: projection.data,
-  };
-}
-
-export function serializePassportJsonLd(
-  passport: BatteryPassport,
-  options: JsonLdExportOptions = {},
-): string {
-  const doc = exportPassportToJsonLd(passport, options);
-  return options.pretty === false ? JSON.stringify(doc) : `${JSON.stringify(doc, null, 2)}\n`;
-}
-
-// ============================================================================
-// 2. Pure TypeScript Vector PDF 1.4 Label Generator
+// 1. Pure TypeScript Vector PDF 1.4 Compliance Label Generator
 // ============================================================================
 
 function toAsciiWinAnsi(text: string): string {
-  // Replace non-printable / non-Latin1 safely for standard Type1 Helvetica/Courier
   return text.replace(/[^\x20-\x7e]/g, (ch) => {
     switch (ch) {
       case '—':
@@ -134,6 +68,20 @@ function toAsciiWinAnsi(text: string): string {
         return '<=';
       case '≥':
         return '>=';
+      case 'ä':
+        return 'ae';
+      case 'ö':
+        return 'oe';
+      case 'ü':
+        return 'ue';
+      case 'Ä':
+        return 'Ae';
+      case 'Ö':
+        return 'Oe';
+      case 'Ü':
+        return 'Ue';
+      case 'ß':
+        return 'ss';
       default:
         return '?';
     }
@@ -161,6 +109,31 @@ function wrapTextByChars(text: string, maxChars: number): string[] {
   return lines;
 }
 
+/**
+ * Draws the crossed-out wheeled bin separate collection symbol (EU 2023/1542 Annex VI Pt. B)
+ * as crisp PDF vector line primitives inside a box at (x, y) of size `s`.
+ */
+function buildSeparateCollectionSymbolOps(x: number, y: number, s: number): string[] {
+  const binX = x + s * 0.24;
+  const binY = y + s * 0.22;
+  const binW = s * 0.52;
+  const binH = s * 0.56;
+  const wheelR = s * 0.08;
+  return [
+    '0.059 0.090 0.165 RG 0.85 w',
+    // Bin body + lid
+    `${binX.toFixed(2)} ${binY.toFixed(2)} ${binW.toFixed(2)} ${binH.toFixed(2)} re S`,
+    `${(binX - s * 0.06).toFixed(2)} ${(binY + binH).toFixed(2)} m ${(binX + binW + s * 0.06).toFixed(2)} ${(binY + binH).toFixed(2)} l S`,
+    // Wheel rectangle indicator
+    `${(binX + binW - wheelR * 1.6).toFixed(2)} ${(binY - wheelR * 1.4).toFixed(2)} ${(wheelR * 1.6).toFixed(2)} ${(wheelR * 1.4).toFixed(2)} re S`,
+    // Bottom bar under bin
+    `${(x + s * 0.16).toFixed(2)} ${(y + s * 0.08).toFixed(2)} m ${(x + s * 0.84).toFixed(2)} ${(y + s * 0.08).toFixed(2)} l S`,
+    // Cross-out X
+    `${(x + s * 0.1).toFixed(2)} ${(y + s * 0.16).toFixed(2)} m ${(x + s * 0.9).toFixed(2)} ${(y + s * 0.9).toFixed(2)} l S`,
+    `${(x + s * 0.1).toFixed(2)} ${(y + s * 0.9).toFixed(2)} m ${(x + s * 0.9).toFixed(2)} ${(y + s * 0.16).toFixed(2)} l S`,
+  ];
+}
+
 export function generateLabelPdf(
   passport: BatteryPassport,
   options: PdfLabelOptions = {},
@@ -180,7 +153,6 @@ export function generateLabelPdf(
 
   const ops: string[] = [];
 
-  // Label origin (centered on A4 if A4 selected, or full 105x74mm canvas)
   const labelW = 297.64;
   const labelH = 209.76;
   const ox = pageSize === 'a4' ? (pageWidth - labelW) / 2 : 0;
@@ -200,13 +172,11 @@ export function generateLabelPdf(
   ops.push('0.059 0.463 0.431 rg');
   ops.push(`${(ox + 6).toFixed(2)} ${headerY.toFixed(2)} ${(labelW - 12).toFixed(2)} ${headerH} re f`);
 
-  // Header title text
   ops.push('BT /F2 8 Tf 1 1 1 rg');
   ops.push(
     `1 0 0 1 ${(ox + 12).toFixed(2)} ${(headerY + 7.5).toFixed(2)} Tm (EU BATTERY PASSPORT | REG. (EU) 2023/1542) Tj ET`,
   );
 
-  // Category tag on header right
   const catLabel =
     gen.batteryCategory === 'INDUSTRIAL_GT_2KWH' ? 'IND >2KWH' : gen.batteryCategory;
   ops.push('BT /F2 8 Tf 1 1 1 rg');
@@ -234,7 +204,6 @@ export function generateLabelPdf(
     }
   }
 
-  // Carrier caption under matrix
   ops.push('BT /F3 6 Tf 0.278 0.333 0.412 rg');
   ops.push(
     `1 0 0 1 ${matrixOriginX.toFixed(2)} ${(matrixOriginY - 9).toFixed(2)} Tm (${escapePdfLiteral(carrier.matrix.versionLabel)}) Tj ET`,
@@ -275,14 +244,26 @@ export function generateLabelPdf(
     '/F1',
     6.8,
     '0.278 0.333 0.412',
-    `Marks: ${lbl.ceMarkingPresent ? '[CE]' : '[NO-CE]'} ${lbl.separateCollectionSymbol ? '[WEEE-BIN]' : '[NO-BIN]'} Cd/Pb: ${lbl.cadmiumLeadSymbol}`,
+    `Mfg Date: ${gen.manufacturingDate} | Status: ${gen.batteryStatus} | Cd/Pb: ${lbl.cadmiumLeadSymbol}`,
     lineY,
   );
-  lineY -= 11;
-  drawText('/F1', 6.8, '0.278 0.333 0.412', `Mfg Date: ${gen.manufacturingDate} | Status: ${gen.batteryStatus}`, lineY);
+
+  // Separate collection vector symbol + CE compliance badge
+  const symY = matrixOriginY - 2;
+  if (lbl.separateCollectionSymbol) {
+    ops.push(...buildSeparateCollectionSymbolOps(textX, symY, 22));
+  }
+  if (lbl.ceMarkingPresent) {
+    ops.push('BT /F2 11 Tf 0.059 0.090 0.165 rg');
+    ops.push(`1 0 0 1 ${(textX + 28).toFixed(2)} ${(symY + 6).toFixed(2)} Tm (CE) Tj ET`);
+  }
+  ops.push('BT /F1 6.5 Tf 0.278 0.333 0.412 rg');
+  ops.push(
+    `1 0 0 1 ${(textX + 52).toFixed(2)} ${(symY + 7).toFixed(2)} Tm (${escapePdfLiteral(lbl.separateCollectionSymbol ? 'Separate Collection Required' : 'Missing Collection Mark')}) Tj ET`,
+  );
 
   // Footer GS1 Digital Link URI strip
-  const footerLineY = oy + 26;
+  const footerLineY = oy + 24;
   ops.push('0.886 0.910 0.941 RG 0.5 w');
   ops.push(`${(ox + 12).toFixed(2)} ${(footerLineY + 9).toFixed(2)} ${(labelW - 24).toFixed(2)} 0 re S`);
   const uriLines = wrapTextByChars(carrier.digitalLinkUri, 68).slice(0, 2);
@@ -316,8 +297,8 @@ export function generateLabelPdf(
   objects.push(obj7);
 
   const pdfHeader = new Uint8Array([
-    0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, // %PDF-1.4\n
-    0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a, // binary comment
+    0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a,
+    0x25, 0xe2, 0xe3, 0xcf, 0xd3, 0x0a,
   ]);
 
   const chunks: Uint8Array[] = [pdfHeader];
@@ -352,7 +333,7 @@ export function generateLabelPdf(
 }
 
 // ============================================================================
-// 3. PKZIP Archive Builder & Reader (Pure TypeScript, STORE method + CRC-32)
+// 2. PKZIP Archive Builder & Reader (Pure TypeScript, STORE method + CRC-32)
 // ============================================================================
 
 function toDosTimeDate(date: Date): { dosTime: number; dosDate: number } {
@@ -379,13 +360,12 @@ export function createZipArchive(entries: readonly ZipInputEntry[]): Uint8Array 
     const checksum = crc32(data);
     const { dosTime, dosDate } = toDosTimeDate(entry.modifiedAt ?? new Date('2026-12-27T00:00:00Z'));
 
-    // Local file header (30 bytes + name)
     const localHeader = new Uint8Array(30 + nameBytes.length);
     const lv = new DataView(localHeader.buffer);
     lv.setUint32(0, 0x04034b50, true);
-    lv.setUint16(4, 20, true); // version needed 2.0
-    lv.setUint16(6, 0x0800, true); // UTF-8 filename flag
-    lv.setUint16(8, 0, true); // compression method: 0 (STORE)
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
     lv.setUint16(10, dosTime, true);
     lv.setUint16(12, dosDate, true);
     lv.setUint32(14, checksum, true);
@@ -395,11 +375,10 @@ export function createZipArchive(entries: readonly ZipInputEntry[]): Uint8Array 
     lv.setUint16(28, 0, true);
     localHeader.set(nameBytes, 30);
 
-    // Central directory header (46 bytes + name)
     const centralHeader = new Uint8Array(46 + nameBytes.length);
     const cv = new DataView(centralHeader.buffer);
     cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(4, (3 << 8) | 20, true); // UNIX + v2.0
+    cv.setUint16(4, (3 << 8) | 20, true);
     cv.setUint16(6, 20, true);
     cv.setUint16(8, 0x0800, true);
     cv.setUint16(10, 0, true);
@@ -492,7 +471,7 @@ export function readZipEntries(zipBytes: Uint8Array): ParsedZipEntry[] {
 }
 
 // ============================================================================
-// 4. Static Self-Contained HTML + JSON-LD Micro-Site ZIP Exporter
+// 3. Self-Contained Offline HTML + JSON-LD Static Micro-Site ZIP Bundle
 // ============================================================================
 
 function escapeHtml(value: string): string {
@@ -580,7 +559,7 @@ function renderStaticPassportHtml(
   body { margin: 0; font-family: "IBM Plex Sans", system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.45; }
   .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 48px; }
   .topbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 16px; margin-bottom: 16px; }
-  .badge { display: inline-block; font-family: "IBM Plex Mono", monospace; font-size: 11px; padding: 2px 8px; border-radius: 4px; background: #CCFBF1; color: var(--accent); border: 1px solid #99F6E4; }
+  .badge { display: inline-block; font-family: "IBM Plex Mono", monospace; font-size: 11px; padding: 2px 8px; border-radius: 4px; background: #F0FDFA; color: var(--accent); border: 1px solid #99F6E4; }
   .mono { font-family: "IBM Plex Mono", monospace; font-variant-numeric: tabular-nums; }
   .actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
   .btn { display: inline-block; padding: 6px 10px; font-size: 12px; border: 1px solid var(--border); border-radius: 4px; color: var(--text); text-decoration: none; background: var(--bg); }
@@ -597,8 +576,8 @@ function renderStaticPassportHtml(
   .unit { color: var(--muted); font-size: 12px; }
   .tier { font-family: "IBM Plex Mono", monospace; font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); white-space: nowrap; }
   .tier-public { background: #F0FDFA; color: #0F766E; }
-  .tier-legitimate_interest { background: #FEFCE8; color: #854D0E; }
-  .tier-authorities { background: #F1F5F9; color: #334155; }
+  .tier-legitimate_interest { background: #FEFCE8; color: #B45309; }
+  .tier-authorities { background: #EEF2FF; color: #4338CA; }
   a { color: var(--accent); }
 </style>
 </head>

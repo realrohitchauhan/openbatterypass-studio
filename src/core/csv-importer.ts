@@ -17,7 +17,15 @@ import {
 
 export const FREE_TIER_MAX_SKUS = 5;
 
+export type CsvDelimiter = ',' | ';';
+export type DecimalSeparatorMode = 'auto' | 'dot' | 'comma';
+
+export interface CsvParseOptions {
+  readonly delimiter?: CsvDelimiter | 'auto';
+}
+
 export interface ParsedCsvResult {
+  readonly delimiter: CsvDelimiter;
   readonly headers: readonly string[];
   readonly rows: readonly (readonly string[])[];
   readonly errors: readonly string[];
@@ -49,10 +57,19 @@ export interface CsvRowImportResult {
 }
 
 export interface CsvImportOptions {
+  readonly delimiter?: CsvDelimiter | 'auto';
+  readonly decimalMode?: DecimalSeparatorMode;
   readonly maxRows?: number;
 }
 
+export interface CsvExportOptions {
+  readonly headerFormat?: 'path' | 'id';
+  readonly delimiter?: CsvDelimiter;
+  readonly decimalSeparator?: '.' | ',';
+}
+
 export interface CsvImportResult {
+  readonly delimiter: CsvDelimiter;
   readonly headers: readonly string[];
   readonly totalRows: number;
   readonly validCount: number;
@@ -124,15 +141,97 @@ function getFieldKind(path: string): FieldKind {
   return FIELD_KIND_OVERRIDES[path] ?? 'string';
 }
 
+export function detectCsvDelimiter(csvText: string): CsvDelimiter {
+  const normalized = csvText.replace(/^\uFEFF/, '');
+  let inQuotes = false;
+  let commaCount = 0;
+  let semicolonCount = 0;
+
+  for (let i = 0; i < normalized.length; i += 1) {
+    const ch = normalized[i]!;
+    if (inQuotes) {
+      if (ch === '"') {
+        if (normalized[i + 1] === '"') {
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === '\r' || ch === '\n') {
+      if (commaCount > 0 || semicolonCount > 0) {
+        break;
+      }
+    } else if (ch === ',') {
+      commaCount += 1;
+    } else if (ch === ';') {
+      semicolonCount += 1;
+    }
+  }
+
+  return semicolonCount > 0 && semicolonCount >= commaCount ? ';' : ',';
+}
+
 /**
- * RFC-4180 compliant CSV parser supporting UTF-8 BOM, CRLF/LF, quoted fields,
- * escaped quotes (""), and embedded commas/newlines.
+ * Parses numeric values supporting both standard dot decimals (58.4)
+ * and European comma decimals (58,4 / 4.520,2).
  */
-export function parseCsvText(csvText: string): ParsedCsvResult {
+export function parseLocalizedNumber(
+  raw: string,
+  decimalMode: DecimalSeparatorMode = 'auto',
+): number | null {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return null;
+  }
+
+  if (/^[+-]?\d+$/.test(trimmed)) {
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  if (decimalMode === 'auto' || decimalMode === 'dot') {
+    if (/^[+-]?(?:\d+\.\d+|\.\d+)$/.test(trimmed)) {
+      const n = Number(trimmed);
+      return Number.isFinite(n) ? n : null;
+    }
+    if (/^[+-]?\d{1,3}(?:,\d{3})+\.\d+$/.test(trimmed)) {
+      const n = Number(trimmed.replaceAll(',', ''));
+      return Number.isFinite(n) ? n : null;
+    }
+  }
+
+  if (decimalMode === 'auto' || decimalMode === 'comma') {
+    if (/^[+-]?(?:\d+,\d+|,\d+)$/.test(trimmed)) {
+      const n = Number(trimmed.replace(',', '.'));
+      return Number.isFinite(n) ? n : null;
+    }
+    if (/^[+-]?\d{1,3}(?:\.\d{3})+,\d+$/.test(trimmed)) {
+      const n = Number(trimmed.replaceAll('.', '').replace(',', '.'));
+      return Number.isFinite(n) ? n : null;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * RFC-4180 compliant CSV parser supporting UTF-8 BOM, umlauts/CJK, CRLF/LF,
+ * comma or semicolon delimiters, quoted fields, escaped quotes (""), and embedded newlines.
+ */
+export function parseCsvText(csvText: string, options: CsvParseOptions = {}): ParsedCsvResult {
   const errors: string[] = [];
   const normalized = csvText.replace(/^\uFEFF/, '');
+  const delimiter: CsvDelimiter =
+    options.delimiter && options.delimiter !== 'auto'
+      ? options.delimiter
+      : detectCsvDelimiter(normalized);
+
   if (normalized.trim().length === 0) {
-    return { headers: [], rows: [], errors: ['CSV input is empty'] };
+    return { delimiter, headers: [], rows: [], errors: ['CSV input is empty'] };
   }
 
   const records: string[][] = [];
@@ -161,7 +260,7 @@ export function parseCsvText(csvText: string): ParsedCsvResult {
         errors.push(`Unexpected quote character mid-cell near row ${records.length + 1}`);
       }
       inQuotes = true;
-    } else if (ch === ',') {
+    } else if (ch === delimiter) {
       currentRow.push(currentCell);
       currentCell = '';
     } else if (ch === '\r') {
@@ -191,27 +290,36 @@ export function parseCsvText(csvText: string): ParsedCsvResult {
     records.push(currentRow);
   }
 
-  // Drop trailing purely empty lines
   const nonEmptyRecords = records.filter(
     (row) => !(row.length === 1 && row[0]!.trim().length === 0),
   );
   if (nonEmptyRecords.length === 0) {
-    return { headers: [], rows: [], errors: ['CSV input contains no header row'] };
+    return { delimiter, headers: [], rows: [], errors: ['CSV input contains no header row'] };
   }
 
   const headers = nonEmptyRecords[0]!.map((h) => h.trim());
   const rows = nonEmptyRecords.slice(1);
-  return { headers, rows, errors };
+  return { delimiter, headers, rows, errors };
 }
 
-function escapeCsvCell(value: string): string {
-  if (/[",\r\n]/.test(value)) {
+function escapeCsvCell(value: string, delimiter: CsvDelimiter): string {
+  if (value.includes(delimiter) || /["\r\n]/.test(value)) {
     return `"${value.replaceAll('"', '""')}"`;
   }
   return value;
 }
 
-function formatCellValue(passport: BatteryPassport, field: PassportFieldMeta): string {
+function formatNumericString(num: number, decimalSeparator: '.' | ','): string {
+  const str = String(num);
+  return decimalSeparator === ',' ? str.replace('.', ',') : str;
+}
+
+function formatCellValue(
+  passport: BatteryPassport,
+  field: PassportFieldMeta,
+  delimiter: CsvDelimiter,
+  decimalSeparator: '.' | ',',
+): string {
   const [catKey, leafKey] = field.path.split('.') as [PassportCategoryId, string];
   const section = passport[catKey] as unknown as Record<string, unknown>;
   const val = section[leafKey];
@@ -221,42 +329,50 @@ function formatCellValue(passport: BatteryPassport, field: PassportFieldMeta): s
   }
 
   const kind = getFieldKind(field.path);
+  if ((kind === 'number' || kind === 'integer') && typeof val === 'number') {
+    return formatNumericString(val, decimalSeparator);
+  }
   if (kind === 'string_array' && Array.isArray(val)) {
-    return val.join(';');
+    return val.join(delimiter === ';' ? '|' : ';');
   }
   if (kind === 'hazardous_array' && Array.isArray(val)) {
     return JSON.stringify(val);
   }
   if (kind === 'temp_range' && typeof val === 'object') {
     const range = val as { minC: number; maxC: number };
-    return `${range.minC}..${range.maxC}`;
+    return `${formatNumericString(range.minC, decimalSeparator)}..${formatNumericString(range.maxC, decimalSeparator)}`;
   }
   return String(val);
 }
 
 export function exportPassportsToCsv(
   passports: readonly BatteryPassport[],
-  options: { headerFormat?: 'path' | 'id' } = {},
+  options: CsvExportOptions = {},
 ): string {
   const headerFormat = options.headerFormat ?? 'path';
+  const delimiter = options.delimiter ?? ',';
+  const decimalSeparator = options.decimalSeparator ?? '.';
+
   const headers = BATTERY_PASS_FIELDS.map((field) =>
     headerFormat === 'id' ? field.id : field.path,
   );
-  const lines = [headers.map(escapeCsvCell).join(',')];
+  const lines = [headers.map((h) => escapeCsvCell(h, delimiter)).join(delimiter)];
 
   for (const passport of passports) {
-    const row = BATTERY_PASS_FIELDS.map((field) => escapeCsvCell(formatCellValue(passport, field)));
-    lines.push(row.join(','));
+    const row = BATTERY_PASS_FIELDS.map((field) =>
+      escapeCsvCell(formatCellValue(passport, field, delimiter, decimalSeparator), delimiter),
+    );
+    lines.push(row.join(delimiter));
   }
   return `${lines.join('\n')}\n`;
 }
 
 export function generateCsvTemplate(
-  options: { includeDemoRows?: boolean; headerFormat?: 'path' | 'id' } = {},
+  options: CsvExportOptions & { includeDemoRows?: boolean } = {},
 ): string {
   const includeDemo = options.includeDemoRows ?? true;
   const samples = includeDemo ? DEMO_SAMPLE_PASSPORTS.map((entry) => entry.passport) : [];
-  return exportPassportsToCsv(samples, { headerFormat: options.headerFormat });
+  return exportPassportsToCsv(samples, options);
 }
 
 const COLUMN_ALIAS_MAP: ReadonlyMap<string, PassportFieldMeta> = (() => {
@@ -289,12 +405,19 @@ function resolveHeaderField(header: string): PassportFieldMeta | undefined {
 function parseCellToTypedValue(
   rawCell: string,
   meta: PassportFieldMeta,
+  decimalMode: DecimalSeparatorMode,
 ): { ok: true; value: unknown } | { ok: false; error: string; expected: string; fix: string } {
   const trimmed = rawCell.trim();
   const kind = getFieldKind(meta.path);
 
   if (trimmed.length === 0) {
-    if (kind === 'string_array' && (meta.path.endsWith('cobaltOriginCountries') || meta.path.endsWith('lithiumOriginCountries') || meta.path.endsWith('nickelOriginCountries') || meta.path.endsWith('naturalGraphiteOriginCountries'))) {
+    if (
+      kind === 'string_array' &&
+      (meta.path.endsWith('cobaltOriginCountries') ||
+        meta.path.endsWith('lithiumOriginCountries') ||
+        meta.path.endsWith('nickelOriginCountries') ||
+        meta.path.endsWith('naturalGraphiteOriginCountries'))
+    ) {
       return { ok: true, value: [] };
     }
     if (kind === 'hazardous_array') {
@@ -304,12 +427,15 @@ function parseCellToTypedValue(
   }
 
   if (kind === 'number' || kind === 'integer') {
-    const num = Number(trimmed);
-    if (!Number.isFinite(num)) {
+    const num = parseLocalizedNumber(trimmed, decimalMode);
+    if (num === null) {
       return {
         ok: false,
         error: `Non-numeric value "${trimmed}" in column "${meta.path}"`,
-        expected: kind === 'integer' ? 'Finite integer number' : 'Finite decimal number',
+        expected:
+          kind === 'integer'
+            ? 'Finite integer number'
+            : 'Finite decimal number (dot "." or European comma "," decimal)',
         fix: `Replace "${trimmed}" with a valid numeric value`,
       };
     }
@@ -326,10 +452,10 @@ function parseCellToTypedValue(
 
   if (kind === 'boolean') {
     const lower = trimmed.toLowerCase();
-    if (lower === 'true' || lower === 'yes' || lower === '1') {
+    if (lower === 'true' || lower === 'yes' || lower === 'ja' || lower === 'oui' || lower === '1') {
       return { ok: true, value: true };
     }
-    if (lower === 'false' || lower === 'no' || lower === '0') {
+    if (lower === 'false' || lower === 'no' || lower === 'nein' || lower === 'non' || lower === '0') {
       return { ok: true, value: false };
     }
     return {
@@ -351,8 +477,8 @@ function parseCellToTypedValue(
         return {
           ok: false,
           error: `Malformed JSON array "${trimmed}" in column "${meta.path}"`,
-          expected: 'Semicolon-delimited list (e.g. "DE;FI") or valid JSON string array',
-          fix: `Use semicolon-separated values like "DE;FI"`,
+          expected: 'Semicolon/pipe-delimited list (e.g. "DE;FI" or "DE|FI") or JSON string array',
+          fix: `Use delimited values like "DE;FI"`,
         };
       }
     }
@@ -396,8 +522,8 @@ function parseCellToTypedValue(
           fix: 'Format as "Lithium hexafluorophosphate|21324-40-3|1.85|Acute Tox. 3"',
         };
       }
-      const pct = Number(cols[2]);
-      if (!Number.isFinite(pct)) {
+      const pct = parseLocalizedNumber(cols[2]!, decimalMode);
+      if (pct === null) {
         return {
           ok: false,
           error: `Invalid hazardous substance concentration "${cols[2]}"`,
@@ -429,21 +555,29 @@ function parseCellToTypedValue(
         };
       }
     }
-    const rangeMatch = /^(-?\d+(?:\.\d+)?)\s*(?:\.\.|to)\s*(-?\d+(?:\.\d+)?)$/i.exec(trimmed);
+    const rangeMatch =
+      /^([+-]?\d+(?:[.,]\d+)?)\s*(?:\.\.|to)\s*([+-]?\d+(?:[.,]\d+)?)$/i.exec(trimmed);
     if (!rangeMatch) {
       return {
         ok: false,
         error: `Invalid temperature range "${trimmed}"`,
-        expected: 'Range formatted as "minC..maxC" (e.g. "-25..55")',
+        expected: 'Range formatted as "minC..maxC" (e.g. "-25..55" or "-25,5..55,5")',
+        fix: 'Enter operating range as "-25..55"',
+      };
+    }
+    const minC = parseLocalizedNumber(rangeMatch[1]!, decimalMode);
+    const maxC = parseLocalizedNumber(rangeMatch[2]!, decimalMode);
+    if (minC === null || maxC === null) {
+      return {
+        ok: false,
+        error: `Invalid temperature numbers in "${trimmed}"`,
+        expected: 'Valid numeric temperature bounds',
         fix: 'Enter operating range as "-25..55"',
       };
     }
     return {
       ok: true,
-      value: {
-        minC: Number(rangeMatch[1]),
-        maxC: Number(rangeMatch[2]),
-      },
+      value: { minC, maxC },
     };
   }
 
@@ -452,13 +586,16 @@ function parseCellToTypedValue(
 
 /**
  * Compiles and validates a client-side CSV batch into BatteryPassport objects
- * with strict row-level and field-level diagnostics.
+ * with dot/comma decimal support, semicolon/comma delimiter handling, UTF-8 text,
+ * and strict row-level diagnostics.
  */
 export function importPassportsFromCsv(
   csvText: string,
   options: CsvImportOptions = {},
 ): CsvImportResult {
-  const parsed = parseCsvText(csvText);
+  const parsed = parseCsvText(csvText, { delimiter: options.delimiter });
+  const decimalMode = options.decimalMode ?? 'auto';
+
   const headerErrors: CsvRowError[] = parsed.errors.map((err) => ({
     rowNumber: 1,
     skuIndex: 0,
@@ -475,6 +612,7 @@ export function importPassportsFromCsv(
 
   if (parsed.headers.length === 0) {
     return {
+      delimiter: parsed.delimiter,
       headers: [],
       totalRows: 0,
       validCount: 0,
@@ -541,7 +679,7 @@ export function importPassportsFromCsv(
 
   for (let rIdx = 0; rIdx < rowsToProcess.length; rIdx += 1) {
     const rowCells = rowsToProcess[rIdx]!;
-    const rowNumber = rIdx + 2; // CSV line index (header = 1)
+    const rowNumber = rIdx + 2;
     const skuIndex = rIdx + 1;
     const rawRecord: Record<string, Record<string, unknown>> = {};
     const coercionErrors: CsvRowError[] = [];
@@ -556,7 +694,7 @@ export function importPassportsFromCsv(
         message: formatDiagnosticMessage(
           'BP-CSV-03',
           `Row ${rowNumber} has ${rowCells.length} columns, header has ${parsed.headers.length}`,
-          `Exactly ${parsed.headers.length} comma-separated cells per row`,
+          `Exactly ${parsed.headers.length} delimiter-separated cells per row`,
           `Align columns on CSV row ${rowNumber}`,
         ),
       });
@@ -568,7 +706,7 @@ export function importPassportsFromCsv(
         continue;
       }
       const rawCell = rowCells[colIdx] ?? '';
-      const coerced = parseCellToTypedValue(rawCell, meta);
+      const coerced = parseCellToTypedValue(rawCell, meta, decimalMode);
       if (!coerced.ok) {
         coercionErrors.push({
           rowNumber,
@@ -651,6 +789,7 @@ export function importPassportsFromCsv(
 
   const validCount = rowResults.filter((r) => r.isValid).length;
   return {
+    delimiter: parsed.delimiter,
     headers: parsed.headers,
     totalRows: parsed.rows.length,
     validCount,
