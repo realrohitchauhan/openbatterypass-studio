@@ -3,7 +3,7 @@
 | Ticket | ID | Scope | Owner | Status | Primary Deliverables |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **#1** | `T0` | Bootstrap, Control Docs, Foundation Schema & Samples | Rohit | `DONE` | Vite+React+TS+Tailwind+shadcn scaffold, CI, `AGENTS.md`, `SPEC.md`, `BOARD.md`, `HANDOFF.md`, `src/core/types.ts`, `src/core/samples.ts`, `tests/core/schema.test.ts` |
-| **#2** | `C1` | Core Validator & Tier Projection Engine | Rohit | `TODO` | `src/core/validator.ts`, `tests/core/validator.test.ts` |
+| **#2** | `C1` | Core Validator & Tier Projection Engine | Rohit | `DONE` | `src/core/validator.ts`, `tests/core/validator.test.ts` |
 | **#3** | `C2` | GS1 Digital Link QR & Data Matrix Carrier Engine | Rohit | `TODO` | `src/core/gs1.ts`, `tests/core/gs1.test.ts` |
 | **#4** | `C3` | Client-Side CSV Batch Importer & Compiler | Rohit | `TODO` | `src/core/csv-importer.ts`, `tests/core/csv-importer.test.ts` |
 | **#5** | `C4` | JSON-LD Serializer, Static ZIP & PDF Label Exporter | Rohit | `TODO` | `src/core/jsonld.ts`, `src/core/static-exporter.ts`, `tests/core/export.test.ts` |
