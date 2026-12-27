@@ -381,6 +381,23 @@ describe('OpenBatteryPass Studio — Interactive E2E Flows & Privacy Audit', () 
     expect(document.body.textContent).toContain(TRANSLATIONS.en.modals.waitlistTitle);
     expect(document.body.textContent).toContain('Join $79 Pro Local CLI Waitlist');
 
+    const waitlistLink = Array.from(document.body.querySelectorAll('a')).find((a) =>
+      a.textContent?.includes('Join $79 Pro Local CLI Waitlist'),
+    );
+    expect(waitlistLink?.getAttribute('href')).toBe('https://tally.so/r/Nq0k90');
+
+    const bulkSetupLink = Array.from(container.querySelectorAll('a')).find((a) =>
+      a.textContent?.includes('Need bulk setup?'),
+    );
+    expect(bulkSetupLink?.getAttribute('href')).toBe('https://tally.so/r/Nq0k90');
+
+    const reportBugLink = Array.from(container.querySelectorAll('a')).find((a) =>
+      a.textContent?.includes('Report Bug / GitHub Issues'),
+    );
+    expect(reportBugLink?.getAttribute('href')).toBe(
+      'https://github.com/realrohitchauhan/openbatterypass-studio/issues',
+    );
+
     await act(async () => {
       findButtonByText(document.body, 'Close').click();
     });
