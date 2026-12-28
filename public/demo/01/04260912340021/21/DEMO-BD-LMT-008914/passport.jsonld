@@ -120,7 +120,7 @@
       "lastUpdatedAt": "bp:lastUpdatedAt"
     }
   ],
-  "@id": "https://pass.bavariadrive-demo.example.de/passports/DEMO-BD-LMT-LFP-2026-008914",
+  "@id": "https://openbatterypass-studio.pages.dev/demo/01/04260912340021/21/DEMO-BD-LMT-008914",
   "@type": [
     "eu2023:BatteryPassport",
     "bp:BatteryPassV2"
@@ -133,13 +133,13 @@
   "data": {
     "generalProductInfo": {
       "batteryUniqueIdentifier": "DEMO-BD-LMT-LFP-2026-008914",
-      "passportIdentifier": "https://pass.bavariadrive-demo.example.de/passports/DEMO-BD-LMT-LFP-2026-008914",
+      "passportIdentifier": "https://openbatterypass-studio.pages.dev/demo/01/04260912340021/21/DEMO-BD-LMT-008914",
       "batteryCategory": "LMT",
       "batteryModelName": "BD-FramePack 720 LFP (DEMO)",
       "serialOrBatchNumber": "DEMO-BD-LMT-008914",
       "manufacturerName": "BavariaDrive Leichtfahrzeuge AG (DEMO)",
       "manufacturerAddress": "Zeppelinring 18, 93055 Regensburg, Germany",
-      "manufacturerContact": "batterypass@bavariadrive-demo.example.de",
+      "manufacturerContact": "batterypass@bavariadrive-demo.example.eu",
       "manufacturingPlantName": "Taichung Pack Integration Facility (DEMO)",
       "manufacturingCountryCode": "TW",
       "manufacturingDate": "2026-11-04",
@@ -152,7 +152,7 @@
       "separateCollectionSymbol": true,
       "cadmiumLeadSymbol": "none",
       "ceMarkingPresent": true,
-      "euDeclarationOfConformityUrl": "https://docs.bavariadrive-demo.example.de/doc/BD-LFP720-EN50604.pdf",
+      "euDeclarationOfConformityUrl": "https://docs.bavariadrive-demo.example.eu/doc/BD-LFP720-EN50604.pdf",
       "extinguishingAgent": "Water spray or CO2 for early-stage housing fire; submerge pack only in ventilated outdoor containment"
     },
     "carbonFootprint": {
@@ -163,10 +163,10 @@
       "distributionStageSharePct": 6.5,
       "endOfLifeStageSharePct": 9,
       "carbonFootprintPerformanceClass": "A",
-      "carbonFootprintStudyUrl": "https://docs.bavariadrive-demo.example.de/cfp/BD-LFP720-CFP.pdf"
+      "carbonFootprintStudyUrl": "https://docs.bavariadrive-demo.example.eu/cfp/BD-LFP720-CFP.pdf"
     },
     "supplyChainDueDiligence": {
-      "dueDiligenceReportUrl": "https://docs.bavariadrive-demo.example.de/esg/dd-report-2026.pdf",
+      "dueDiligenceReportUrl": "https://docs.bavariadrive-demo.example.eu/esg/dd-report-2026.pdf",
       "dueDiligencePolicyAdopted": true,
       "thirdPartyVerificationStatus": "verified",
       "esgAuditSchemeName": "IRMA Standard for Responsible Mining"
@@ -193,7 +193,7 @@
       "recycledNickelSharePct": 0,
       "recycledLeadSharePct": 0,
       "renewableContentSharePct": 3.1,
-      "wastePreventionAndEndOfLifeRoleUrl": "https://docs.bavariadrive-demo.example.de/eol/ebike-battery-return.html",
+      "wastePreventionAndEndOfLifeRoleUrl": "https://docs.bavariadrive-demo.example.eu/eol/ebike-battery-return.html",
       "separateCollectionInformation": "Return defective or end-of-life LMT packs free of charge to certified bicycle dealers or municipal e-waste points.",
       "recyclingEfficiencyTargetPct": 65
     },

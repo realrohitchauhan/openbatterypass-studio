@@ -198,4 +198,28 @@ describe('Static HTML + JSON-LD ZIP Bundle Exporter (src/core/static-exporter.ts
     expect(pdfText).toContain('Systems GmbH Deutschland Industrial');
     expect(pdfText).not.toContain('Systems GmbH (D');
   });
+
+  it('wraps static passport HTML tables in an overflow-x-auto container with mobile-safe min-width and column widths', () => {
+    const bundle = exportStaticPassportZip(DEMO_LMT_LFP_PASSPORT, {
+      accessTier: 'public',
+      generatedAt: new Date('2026-12-22T14:15:00Z'),
+      demoNotice: true,
+    });
+
+    expect(bundle.html).toContain('<div class="table-wrap"><table>');
+    expect(bundle.html).toContain('.table-wrap { width: 100%; overflow-x: auto;');
+    expect(bundle.html).toContain('min-width: 760px;');
+    expect(bundle.html).toContain('.col-val, .val { min-width: 320px;');
+    expect(bundle.html).toContain('class="demo-notice"');
+    expect(bundle.html).toContain(
+      'https://openbatterypass-studio.pages.dev/demo/01/04260912340021/21/DEMO-BD-LMT-008914',
+    );
+    expect(bundle.html).not.toContain('bavariadrive-demo.example.de');
+    expect(bundle.jsonLd).not.toContain('bavariadrive-demo.example.de');
+
+    const defaultBundle = exportStaticPassportZip(DEMO_LMT_LFP_PASSPORT, {
+      accessTier: 'public',
+    });
+    expect(defaultBundle.html).not.toContain('class="demo-notice"');
+  });
 });
