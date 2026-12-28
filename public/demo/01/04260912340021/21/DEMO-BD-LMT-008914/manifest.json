@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "2.0.0",
+  "batteryUniqueIdentifier": "DEMO-BD-LMT-LFP-2026-008914",
+  "accessTier": "public",
+  "carrierType": "data_matrix",
+  "gs1DigitalLinkUri": "https://openbatterypass-studio.pages.dev/demo/01/04260912340021/21/DEMO-BD-LMT-008914",
+  "generatedAt": "2026-12-22T14:15:00.000Z",
+  "files": [
+    {
+      "path": "index.html",
+      "sizeBytes": 28498,
+      "crc32Hex": "1a6bd1d0"
+    },
+    {
+      "path": "passport.jsonld",
+      "sizeBytes": 10718,
+      "crc32Hex": "c438377b"
+    },
+    {
+      "path": "carrier.svg",
+      "sizeBytes": 10787,
+      "crc32Hex": "e32dc13f"
+    },
+    {
+      "path": "carrier.png",
+      "sizeBytes": 57908,
+      "crc32Hex": "ded23a18"
+    },
+    {
+      "path": "label.pdf",
+      "sizeBytes": 24420,
+      "crc32Hex": "af86b9fb"
+    }
+  ]
+}
