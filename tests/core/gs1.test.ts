@@ -137,7 +137,7 @@ describe('ISO/IEC 18004 QR Code & ISO/IEC 16022 Data Matrix', () => {
   it('generates valid ECC 200 GS1 Data Matrix symbols with L-finder and clock edges across sizes', () => {
     for (const payload of [
       '0104260781230010',
-      'https://pass.bavariadrive-demo.example.de/01/04260912340021/21/DEMO-BD-LMT-008914',
+      'https://openbatterypass-studio.pages.dev/demo/01/04260912340021/21/DEMO-BD-LMT-008914',
       'https://pass.hansegrid-demo.example.eu/01/04260551900037/10/BATCH2026-NINGDE/21/DEMO-HG-IND-000512?ver=2.0.0&cat=INDUSTRIAL_GT_2KWH',
       `https://pass.example.eu/01/04260781230010/21/${'X'.repeat(240)}`,
     ]) {
@@ -186,7 +186,7 @@ describe('ISO/IEC 18004 QR Code & ISO/IEC 16022 Data Matrix', () => {
   });
 
   it('does not inject leading FNC1 (codeword 232) when encoding GS1 Digital Link HTTP(S) URLs', () => {
-    const uri = 'https://pass.bavariadrive-demo.example.de/01/04260912340021/21/DEMO-BD-LMT-008914';
+    const uri = 'https://openbatterypass-studio.pages.dev/demo/01/04260912340021/21/DEMO-BD-LMT-008914';
     const noFnc1Codewords = encodeDataMatrixAscii(uri, false);
     const withFnc1Codewords = encodeDataMatrixAscii(uri, true);
     expect(noFnc1Codewords[0]).not.toBe(232);
@@ -202,5 +202,15 @@ describe('ISO/IEC 18004 QR Code & ISO/IEC 16022 Data Matrix', () => {
     expect(generateDataMatrix('0104260781230010').modules).toEqual(
       generateDataMatrix('0104260781230010', true).modules,
     );
+  });
+
+  it('parses path-prefixed GS1 Digital Link URI for the live Cloudflare Pages demo sample', () => {
+    const demoUri = 'https://openbatterypass-studio.pages.dev/demo/01/04260912340021/21/DEMO-BD-LMT-008914';
+    expect(extractGtinFromDigitalLink(demoUri)).toBe('04260912340021');
+    const parsed = parseGs1DigitalLinkUri(demoUri);
+    expect(parsed.origin).toBe('https://openbatterypass-studio.pages.dev');
+    expect(parsed.gtin14).toBe('04260912340021');
+    expect(parsed.isCheckDigitValid).toBe(true);
+    expect(parsed.serialNumber).toBe('DEMO-BD-LMT-008914');
   });
 });

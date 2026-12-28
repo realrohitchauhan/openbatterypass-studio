@@ -279,7 +279,7 @@ describe('Negative Validation & Field Path Diagnostics', () => {
 
     const queryUriPack = clonePassport(DEMO_LMT_LFP_PASSPORT);
     queryUriPack.passportGovernance.gs1DigitalLinkUri =
-      'https://pass.bavariadrive-demo.example.de/01/04260912340021?cat=LMT';
+      'https://openbatterypass-studio.pages.dev/demo/01/04260912340021?cat=LMT';
     expect(BatteryPassportSchema.safeParse(queryUriPack).success).toBe(true);
   });
 });

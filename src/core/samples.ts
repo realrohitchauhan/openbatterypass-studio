@@ -255,7 +255,7 @@ export const DEMO_LMT_LFP_PASSPORT: BatteryPassport = {
     extremeTemperatureEventsCount: 0,
   },
   passportGovernance: {
-    gs1DigitalLinkUri: 'https://pass.bavariadrive-demo.example.de/01/04260912340021/21/DEMO-BD-LMT-008914',
+    gs1DigitalLinkUri: 'https://openbatterypass-studio.pages.dev/demo/01/04260912340021/21/DEMO-BD-LMT-008914',
     dataCarrierType: 'data_matrix',
     passportSchemaVersion: '2.0.0',
     lastUpdatedAt: '2026-12-22T14:15:00Z',
