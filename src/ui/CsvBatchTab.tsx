@@ -175,6 +175,10 @@ export function CsvBatchTab({
         const fileName = `openbatterypass-batch-${cappedPassports.length}sku.zip`;
         triggerBrowserDownload(zipBytes, fileName, 'application/zip');
         setExportInfo({ file: fileName, sizeBytes: zipBytes.length });
+      } catch (err) {
+        setFileError(
+          `[BP-EXP-02] — ${err instanceof Error ? err.message : String(err)}. Expected: Valid batch ZIP archive. Fix: Inspect failing SKU rows and retry.`,
+        );
       } finally {
         setIsProcessing(false);
       }

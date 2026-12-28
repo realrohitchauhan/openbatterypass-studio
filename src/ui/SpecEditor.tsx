@@ -9,6 +9,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react';
+import { parseLocalizedNumber } from '@/core/csv-importer.ts';
 import { DEMO_SAMPLE_PASSPORTS, type SamplePassportEntry } from '@/core/samples.ts';
 import {
   BATTERY_CATEGORIES,
@@ -892,36 +893,62 @@ function NumericInput({
   readonly onChange: (next: number | undefined) => void;
 }) {
   const [editingText, setEditingText] = useState<string | null>(null);
+  const [formatError, setFormatError] = useState<string | null>(null);
   const canonical = value !== undefined && Number.isFinite(value) ? String(value) : '';
 
   return (
-    <input
-      id={id}
-      type="text"
-      inputMode="decimal"
-      value={editingText ?? canonical}
-      placeholder={placeholder}
-      aria-label={ariaLabel}
-      onFocus={() => setEditingText(canonical)}
-      onBlur={() => setEditingText(null)}
-      onChange={(e) => {
-        const nextRaw = e.target.value;
-        setEditingText(nextRaw);
-        const trimmed = nextRaw.trim();
-        if (trimmed === '') {
-          onChange(undefined);
-          return;
-        }
-        const normalized = trimmed.replace(',', '.');
-        if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(normalized)) {
-          const parsed = Number(normalized);
-          if (Number.isFinite(parsed)) {
-            onChange(isInt ? Math.trunc(parsed) : parsed);
+    <div className="w-full space-y-1">
+      <input
+        id={id}
+        type="text"
+        inputMode="decimal"
+        value={editingText ?? canonical}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        aria-invalid={formatError ? true : undefined}
+        onFocus={() => {
+          if (editingText === null) {
+            setEditingText(canonical);
           }
-        }
-      }}
-      className={className}
-    />
+        }}
+        onBlur={() => {
+          if (!formatError) {
+            setEditingText(null);
+          }
+        }}
+        onChange={(e) => {
+          const nextRaw = e.target.value;
+          setEditingText(nextRaw);
+          const trimmed = nextRaw.trim();
+          if (trimmed === '') {
+            setFormatError(null);
+            onChange(undefined);
+            return;
+          }
+          // Allow in-progress decimal typing like "12." or "12," or "-"
+          if (/^[+-]?\d*[.,]$/.test(trimmed) || trimmed === '-') {
+            setFormatError(null);
+            return;
+          }
+          const parsed = parseLocalizedNumber(trimmed, 'auto');
+          if (parsed === null) {
+            setFormatError(
+              `[BP-NUM-01] — Ambiguous or invalid number "${trimmed}". Expected: Plain digits (1000) or unambiguous decimal (58.4 / 58,4). Fix: Remove thousands commas or use a dot decimal.`,
+            );
+            onChange(Number.NaN);
+            return;
+          }
+          setFormatError(null);
+          onChange(isInt ? Math.trunc(parsed) : parsed);
+        }}
+        className={className}
+      />
+      {formatError && (
+        <div className="mono-code text-[10px] leading-snug text-[#DC2626] break-words">
+          {formatError}
+        </div>
+      )}
+    </div>
   );
 }
 

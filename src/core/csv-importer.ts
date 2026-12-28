@@ -193,26 +193,58 @@ export function parseLocalizedNumber(
     return Number.isFinite(n) ? n : null;
   }
 
-  if (decimalMode === 'auto' || decimalMode === 'dot') {
+  if (decimalMode === 'dot') {
     if (/^[+-]?(?:\d+\.\d+|\.\d+)$/.test(trimmed)) {
       const n = Number(trimmed);
       return Number.isFinite(n) ? n : null;
     }
-    if (/^[+-]?\d{1,3}(?:,\d{3})+\.\d+$/.test(trimmed)) {
+    if (/^[+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(trimmed)) {
       const n = Number(trimmed.replaceAll(',', ''));
       return Number.isFinite(n) ? n : null;
     }
+    return null;
   }
 
-  if (decimalMode === 'auto' || decimalMode === 'comma') {
+  if (decimalMode === 'comma') {
     if (/^[+-]?(?:\d+,\d+|,\d+)$/.test(trimmed)) {
       const n = Number(trimmed.replace(',', '.'));
       return Number.isFinite(n) ? n : null;
     }
-    if (/^[+-]?\d{1,3}(?:\.\d{3})+,\d+$/.test(trimmed)) {
+    if (/^[+-]?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(trimmed)) {
       const n = Number(trimmed.replaceAll('.', '').replace(',', '.'));
       return Number.isFinite(n) ? n : null;
     }
+    return null;
+  }
+
+  // decimalMode === 'auto'
+  // Reject ambiguous single 3-digit comma group (e.g. "4,520" or "1,000") instead of silently mutating to 4.52 / 1
+  if (/^[+-]?[1-9]\d{0,2},\d{3}$/.test(trimmed)) {
+    return null;
+  }
+  if (/^[+-]?\d{1,3}(?:,\d{3}){2,}$/.test(trimmed)) {
+    const n = Number(trimmed.replaceAll(',', ''));
+    return Number.isFinite(n) ? n : null;
+  }
+  if (/^[+-]?\d{1,3}(?:\.\d{3}){2,}$/.test(trimmed)) {
+    const n = Number(trimmed.replaceAll('.', ''));
+    return Number.isFinite(n) ? n : null;
+  }
+  if (/^[+-]?(?:\d+\.\d+|\.\d+)$/.test(trimmed)) {
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? n : null;
+  }
+  if (/^[+-]?\d{1,3}(?:,\d{3})+\.\d+$/.test(trimmed)) {
+    const n = Number(trimmed.replaceAll(',', ''));
+    return Number.isFinite(n) ? n : null;
+  }
+  if (/^[+-]?(?:\d+,\d+|,\d+)$/.test(trimmed)) {
+    const n = Number(trimmed.replace(',', '.'));
+    return Number.isFinite(n) ? n : null;
+  }
+  if (/^[+-]?\d{1,3}(?:\.\d{3})+,\d+$/.test(trimmed)) {
+    const n = Number(trimmed.replaceAll('.', '').replace(',', '.'));
+    return Number.isFinite(n) ? n : null;
   }
 
   return null;
@@ -676,6 +708,7 @@ export function importPassportsFromCsv(
 
   const rowResults: CsvRowImportResult[] = [];
   const validPassports: BatteryPassport[] = [];
+  const seenBatteryIds = new Map<string, number>();
 
   for (let rIdx = 0; rIdx < rowsToProcess.length; rIdx += 1) {
     const rowCells = rowsToProcess[rIdx]!;
@@ -759,13 +792,35 @@ export function importPassportsFromCsv(
       }
     }
 
-    const errors = [...headerErrors, ...coercionErrors, ...validationRowErrors];
-    const isValid = errors.length === 0 && validationReport.isValid;
-
     const uid =
       typeof rawRecord.generalProductInfo?.batteryUniqueIdentifier === 'string'
-        ? rawRecord.generalProductInfo.batteryUniqueIdentifier
+        ? rawRecord.generalProductInfo.batteryUniqueIdentifier.trim()
         : undefined;
+
+    const duplicateErrors: CsvRowError[] = [];
+    if (uid && uid.length > 0) {
+      const firstSeenRow = seenBatteryIds.get(uid);
+      if (firstSeenRow !== undefined) {
+        duplicateErrors.push({
+          rowNumber,
+          skuIndex,
+          fieldId: 'BP-GEN-01',
+          path: 'generalProductInfo.batteryUniqueIdentifier',
+          severity: 'error',
+          message: formatDiagnosticMessage(
+            'BP-GEN-01',
+            `Row ${rowNumber}: Duplicate batteryUniqueIdentifier "${uid}" (first seen on row ${firstSeenRow})`,
+            'Unique batteryUniqueIdentifier for every row in the CSV batch',
+            `Assign a distinct batteryUniqueIdentifier on row ${rowNumber}`,
+          ),
+        });
+      } else {
+        seenBatteryIds.set(uid, rowNumber);
+      }
+    }
+
+    const errors = [...headerErrors, ...coercionErrors, ...duplicateErrors, ...validationRowErrors];
+    const isValid = errors.length === 0 && validationReport.isValid;
 
     if (isValid) {
       validPassports.push(rawRecord as unknown as BatteryPassport);

@@ -468,4 +468,95 @@ describe('OpenBatteryPass Studio — Interactive E2E Flows & Privacy Audit', () 
     expect(beaconSpy).not.toHaveBeenCalled();
     consoleErrSpy.mockRestore();
   });
+
+  it('rejects ambiguous single 3-digit comma numbers like 1,000 in SpecEditor with BP-NUM-01 instead of mutating to 1', async () => {
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(<App />);
+    });
+
+    await act(async () => {
+      findButtonByText(container, 'DEMO — EV Battery Pack').click();
+    });
+    await act(async () => {
+      findButtonByText(container, 'Performance, Durability & Dynamic State').click();
+    });
+
+    const capInput = container.querySelector('#field-BP-PRF-01') as HTMLInputElement;
+    expect(capInput).toBeInstanceOf(HTMLInputElement);
+
+    await act(async () => {
+      capInput.dispatchEvent(new FocusEvent('focus', { bubbles: true }));
+      setNativeInputValue(capInput, '1,000');
+      capInput.dispatchEvent(new FocusEvent('blur', { bubbles: true }));
+    });
+
+    expect(container.textContent).toContain('[BP-NUM-01]');
+    expect(capInput.value).toBe('1,000');
+  });
+
+  it('displays BP-EXP-02 error when batch ZIP export fails instead of failing silently', async () => {
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(<App />);
+    });
+
+    await act(async () => {
+      findButtonByText(container, 'CSV Batch Import').click();
+    });
+
+    const csv = exportPassportsToCsv([DEMO_EV_NMC_PASSPORT]);
+    await uploadCsvToBatchTab(container, createCsvFile('batch.csv', csv));
+
+    vi.mocked(URL.createObjectURL).mockImplementationOnce(() => {
+      throw new Error('Simulated ZIP failure');
+    });
+
+    await act(async () => {
+      findButtonByText(container, 'Export Valid Batch ZIP (1/5)').click();
+    });
+    await flushMicrotasks();
+
+    expect(container.textContent).toContain('[BP-EXP-02]');
+    expect(container.textContent).toContain('Simulated ZIP failure');
+  });
+
+  it('persists SpecEditor draft to localStorage across remounts and clears it on Clear', async () => {
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(<App />);
+    });
+
+    await act(async () => {
+      findButtonByText(container, 'DEMO — EV Battery Pack').click();
+    });
+
+    const modelInput = container.querySelector('#field-BP-GEN-02') as HTMLInputElement;
+    expect(modelInput).toBeInstanceOf(HTMLInputElement);
+    await act(async () => {
+      setNativeInputValue(modelInput, 'Persisted-Model-2026');
+    });
+    await flushMicrotasks();
+
+    await act(async () => {
+      root?.unmount();
+    });
+
+    root = createRoot(container);
+    await act(async () => {
+      root?.render(<App />);
+    });
+    await flushMicrotasks();
+
+    const restoredInput = container.querySelector('#field-BP-GEN-02') as HTMLInputElement;
+    expect(restoredInput.value).toBe('Persisted-Model-2026');
+
+    await act(async () => {
+      findButtonByText(container, 'Clear').click();
+    });
+    await flushMicrotasks();
+
+    expect(container.textContent).toContain('0 / 71 mandatory');
+    expect(window.localStorage.getItem('obp_studio_draft_v1')).toBeNull();
+  });
 });

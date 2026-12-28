@@ -877,7 +877,7 @@ const DM_SYMBOL_TABLE: readonly DmSymbolSpec[] = [
   { size: 80, regionRows: 18, regionCols: 18, regionsPerSide: 4, dataCw: 456, eccCw: 192, blocks: 4 },
 ];
 
-function encodeDataMatrixAscii(payload: string, gs1Fnc1Prefix: boolean): number[] {
+export function encodeDataMatrixAscii(payload: string, gs1Fnc1Prefix: boolean): number[] {
   const bytes = new TextEncoder().encode(payload);
   const codewords: number[] = [];
   if (gs1Fnc1Prefix) {
@@ -1029,11 +1029,12 @@ function buildDataMatrixPlacementMatrix(
   return grid.map((cell) => cell === 1);
 }
 
-export function generateDataMatrix(payload: string, gs1Fnc1Prefix = true): BitMatrix {
+export function generateDataMatrix(payload: string, gs1Fnc1Prefix?: boolean): BitMatrix {
   if (payload.length === 0) {
     throw new Error('Data Matrix payload must not be empty');
   }
-  const encoded = encodeDataMatrixAscii(payload, gs1Fnc1Prefix);
+  const useFnc1 = gs1Fnc1Prefix ?? !/^https?:\/\//i.test(payload.trim());
+  const encoded = encodeDataMatrixAscii(payload, useFnc1);
   const spec = DM_SYMBOL_TABLE.find((entry) => entry.dataCw >= encoded.length);
   if (!spec) {
     throw new Error(
@@ -1313,7 +1314,7 @@ export function generateCarrierArtifacts(
   const carrierType = options.carrierType ?? passport.passportGovernance.dataCarrierType;
   const matrix =
     carrierType === 'data_matrix'
-      ? generateDataMatrix(digitalLinkUri, true)
+      ? generateDataMatrix(digitalLinkUri, false)
       : generateQrMatrix(digitalLinkUri, options.ecLevel ?? 'M');
 
   const svg = renderMatrixSvg(matrix, {

@@ -100,7 +100,7 @@ const passportIdentifierSchema = z
   });
 
 const gs1DigitalLinkUriSchema = httpUrlSchema.refine(
-  (value) => /^https?:\/\/[^/]+\/(?:.*\/)?01\/\d{8,14}(?:\/.*)?$/.test(value),
+  (value) => /^https?:\/\/[^/]+\/(?:.*\/)?01\/\d{8,14}(?:[/?].*)?$/.test(value),
   {
     message: 'GS1 Digital Link URI must include a valid AI (01) GTIN path segment (/01/<8-14 digits>)',
   },
@@ -127,6 +127,21 @@ const percentageSchema = z.number().finite().min(0).max(100);
 const positiveNumberSchema = z.number().finite().positive();
 const nonNegativeNumberSchema = z.number().finite().min(0);
 
+export function isValidCasNumber(cas: string): boolean {
+  const match = /^(\d{2,7})-(\d{2})-(\d)$/.exec(cas.trim());
+  if (!match) {
+    return false;
+  }
+  const digits = `${match[1]!}${match[2]!}`;
+  const expectedCheck = Number(match[3]!);
+  let weightedSum = 0;
+  for (let i = 0; i < digits.length; i += 1) {
+    const digit = Number(digits[digits.length - 1 - i]!);
+    weightedSum += digit * (i + 1);
+  }
+  return weightedSum % 10 === expectedCheck;
+}
+
 export interface HazardousSubstanceDeclaration {
   substanceName: string;
   casNumber: string;
@@ -139,7 +154,8 @@ export const HazardousSubstanceSchema: z.ZodType<HazardousSubstanceDeclaration> 
   casNumber: z
     .string()
     .trim()
-    .regex(/^\d{2,7}-\d{2}-\d$/, 'Must be a valid CAS Registry Number (e.g. 7440-48-4)'),
+    .regex(/^\d{2,7}-\d{2}-\d$/, 'Must be a valid CAS Registry Number (e.g. 7440-48-4)')
+    .refine(isValidCasNumber, 'CAS Registry Number failed Modulo-10 check-digit verification'),
   concentrationPct: z.number().finite().gt(0).max(100),
   hazardClass: nonEmptyText(120),
 });
