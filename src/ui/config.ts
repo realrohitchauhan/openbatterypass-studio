@@ -25,10 +25,10 @@ export const STUDIO_CONFIG: StudioExternalConfig = {
   ),
   consultingUrl: readEnvUrl(
     import.meta.env.VITE_CONSULTING_URL,
-    'https://github.com/realrohitchauhan/openbatterypass-studio/issues/new?title=Bulk%20500%2B%20SKU%20Setup%20%26%20Custom%20Domain%20Deployment',
+    'https://tally.so/r/Nq0k90',
   ),
   proWaitlistUrl: readEnvUrl(
     import.meta.env.VITE_PRO_CLI_WAITLIST_URL,
-    'https://github.com/realrohitchauhan/openbatterypass-studio/issues/new?title=Pro%20Local%20CLI%20(%2479)%20Waitlist',
+    'https://tally.so/r/Nq0k90',
   ),
 };
