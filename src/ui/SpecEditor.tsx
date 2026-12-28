@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowUpRight,
@@ -140,9 +140,25 @@ export function SpecEditor({
   const [filterMode, setFilterMode] = useState<EditorFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [dismissedFocusNonce, setDismissedFocusNonce] = useState<number | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const activeFocusFieldId =
     focusTarget && focusTarget.nonce !== dismissedFocusNonce ? focusTarget.fieldId : null;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !draft) {
+      return;
+    }
+    const handleGlobalKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [draft]);
 
   useEffect(() => {
     if (!focusTarget || typeof document === 'undefined') {
@@ -291,7 +307,7 @@ export function SpecEditor({
           >
             <span className="flex min-w-0 items-start gap-2.5">
               <AlertCircle className="size-4 shrink-0 text-[#DC2626] mt-0.5" strokeWidth={1.75} />
-              <span className="font-medium leading-snug">
+              <span className="font-medium leading-snug tabular-nums">
                 {formatMessage(t.editor.validationBlockedBanner, {
                   errors: errorCount,
                   warnings: warningCount,
@@ -364,15 +380,23 @@ export function SpecEditor({
                 strokeWidth={1.75}
               />
               <input
+                ref={searchInputRef}
                 type="search"
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
                   setDismissedFocusNonce(focusTarget?.nonce ?? null);
                 }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && searchQuery.length > 0) {
+                    e.preventDefault();
+                    setSearchQuery('');
+                    setDismissedFocusNonce(focusTarget?.nonce ?? null);
+                  }
+                }}
                 placeholder={t.editor.searchPlaceholder}
                 aria-label={t.editor.searchPlaceholder}
-                className="h-7 w-full rounded-sm border border-[#E2E8F0] bg-white pl-8 pr-2.5 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0F766E] focus:outline-none"
+                className="h-7 w-full rounded-sm border border-[#E2E8F0] bg-white pl-8 pr-2.5 text-xs text-[#0F172A] placeholder:text-[#94A3B8] focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/40"
               />
             </div>
           </div>
@@ -502,7 +526,7 @@ interface FieldControlProps {
 }
 
 function FieldControl({ id, t, field, value, hasError, onChange }: FieldControlProps) {
-  const baseClass = `h-8 w-full rounded-sm border bg-white px-2.5 text-xs text-[#0F172A] focus:outline-none ${
+  const baseClass = `h-8 w-full rounded-sm border bg-white px-2.5 text-xs text-[#0F172A] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/40 ${
     hasError
       ? 'border-[#DC2626] focus:border-[#DC2626]'
       : 'border-[#CBD5E1] focus:border-[#0F766E]'
@@ -767,7 +791,7 @@ function FieldControl({ id, t, field, value, hasError, onChange }: FieldControlP
               placeholder={t.editor.substanceName}
               aria-label={t.editor.substanceName}
               onChange={(e) => updateAt(idx, { substanceName: e.target.value })}
-              className="h-7 rounded-sm border border-[#CBD5E1] bg-white px-2 text-xs text-[#0F172A] sm:col-span-4"
+              className="h-7 rounded-sm border border-[#CBD5E1] bg-white px-2 text-xs text-[#0F172A] focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/40 sm:col-span-4"
             />
             <input
               type="text"
@@ -775,7 +799,7 @@ function FieldControl({ id, t, field, value, hasError, onChange }: FieldControlP
               placeholder={t.editor.casNumber}
               aria-label={t.editor.casNumber}
               onChange={(e) => updateAt(idx, { casNumber: e.target.value })}
-              className="mono-code h-7 rounded-sm border border-[#CBD5E1] bg-white px-2 text-xs text-[#0F172A] sm:col-span-3"
+              className="mono-code h-7 rounded-sm border border-[#CBD5E1] bg-white px-2 text-xs text-[#0F172A] focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/40 sm:col-span-3"
             />
             <NumericInput
               id={`${id}-conc-${idx}`}
@@ -784,7 +808,7 @@ function FieldControl({ id, t, field, value, hasError, onChange }: FieldControlP
               ariaLabel={t.editor.concentrationPct}
               placeholder={t.editor.concentrationPct}
               onChange={(n) => updateAt(idx, { concentrationPct: n ?? 0 })}
-              className="mono-code h-7 rounded-sm border border-[#CBD5E1] bg-white px-2 text-right text-xs text-[#0F172A] tabular-nums sm:col-span-2"
+              className="mono-code h-7 rounded-sm border border-[#CBD5E1] bg-white px-2 text-right text-xs text-[#0F172A] tabular-nums focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/40 sm:col-span-2"
             />
             <div className="flex items-center gap-1 sm:col-span-3">
               <input
@@ -793,7 +817,7 @@ function FieldControl({ id, t, field, value, hasError, onChange }: FieldControlP
                 placeholder={t.editor.hazardClass}
                 aria-label={t.editor.hazardClass}
                 onChange={(e) => updateAt(idx, { hazardClass: e.target.value })}
-                className="h-7 min-w-0 flex-1 rounded-sm border border-[#CBD5E1] bg-white px-2 text-xs text-[#0F172A]"
+                className="h-7 min-w-0 flex-1 rounded-sm border border-[#CBD5E1] bg-white px-2 text-xs text-[#0F172A] focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/40"
               />
               <button
                 type="button"

@@ -129,10 +129,10 @@ export function TopToolbar({
                     <DropdownMenu.Item
                       key={sample.id}
                       onSelect={() => onSelectSample(sample)}
-                      className={`flex cursor-pointer flex-col gap-0.5 rounded-sm px-2.5 py-2 text-left outline-none select-none ${
+                      className={`flex cursor-pointer flex-col gap-0.5 rounded-sm px-2.5 py-2 text-left outline-none select-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#0F766E]/40 ${
                         isCurrent
-                          ? 'bg-[#F0FDFA] text-[#0F766E]'
-                          : 'text-[#0F172A] hover:bg-[#F8FAFC] focus:bg-[#F8FAFC]'
+                          ? 'bg-[#F0FDFA] text-[#0F766E] focus:bg-[#CCFBF1]'
+                          : 'text-[#0F172A] hover:bg-[#F8FAFC] focus:bg-[#F1F5F9]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">

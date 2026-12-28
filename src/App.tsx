@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileSpreadsheet, ListChecks, SlidersHorizontal } from 'lucide-react';
 import type { SamplePassportEntry } from '@/core/samples.ts';
 import {
@@ -126,7 +126,11 @@ export function App() {
     setFocusTarget(null);
   };
 
+  const waitlistTriggerRef = useRef<HTMLElement | null>(null);
+
   const handleOpenWaitlistModal = (detectedRows?: number) => {
+    waitlistTriggerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setWaitlistRowCount(detectedRows);
     setWaitlistOpen(true);
   };
@@ -240,7 +244,7 @@ export function App() {
                     aria-label={t.sidebar.categoriesHeading}
                     value={activeCategory}
                     onChange={(e) => setActiveCategory(e.target.value as PassportCategoryId)}
-                    className="h-8 w-full rounded-sm border border-[#CBD5E1] bg-white px-2.5 text-xs font-medium text-[#0F172A] focus:border-[#0F766E] focus:outline-none"
+                    className="h-8 w-full rounded-sm border border-[#CBD5E1] bg-white px-2.5 text-xs font-medium text-[#0F172A] focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/40"
                   >
                     {PASSPORT_CATEGORIES.map((cat) => (
                       <option key={cat.id} value={cat.id}>
@@ -253,9 +257,15 @@ export function App() {
 
               {/* Center Workbench Mode Switcher */}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#E2E8F0] bg-[#F8FAFC] p-1">
-                <div className="flex flex-wrap items-center gap-1">
+                <div
+                  role="tablist"
+                  aria-label={t.modeTabs.specEditor}
+                  className="flex flex-wrap items-center gap-1"
+                >
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={centerMode === 'editor'}
                     onClick={() => setCenterMode('editor')}
                     className={`inline-flex h-7 items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium ${
                       centerMode === 'editor'
@@ -269,6 +279,8 @@ export function App() {
 
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={centerMode === 'csv'}
                     onClick={() => setCenterMode('csv')}
                     className={`inline-flex h-7 items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium ${
                       centerMode === 'csv'
@@ -282,6 +294,8 @@ export function App() {
 
                   <button
                     type="button"
+                    role="tab"
+                    aria-selected={centerMode === 'diagnostics'}
                     onClick={() => setCenterMode('diagnostics')}
                     className={`inline-flex h-7 items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium ${
                       centerMode === 'diagnostics'
@@ -364,6 +378,7 @@ export function App() {
           onOpenChange={setWaitlistOpen}
           t={t}
           detectedRowCount={waitlistRowCount}
+          returnFocusTo={waitlistTriggerRef}
         />
       </div>
     </WorkbenchErrorBoundary>

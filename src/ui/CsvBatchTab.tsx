@@ -205,7 +205,7 @@ export function CsvBatchTab({
                   runCsvImport(lastCsvText, lastFileName || 'batch.csv', nextMode);
                 }
               }}
-              className="h-7 rounded-sm border border-[#CBD5E1] bg-white px-2 text-xs text-[#0F172A] focus:border-[#0F766E] focus:outline-none"
+              className="h-7 rounded-sm border border-[#CBD5E1] bg-white px-2 text-xs text-[#0F172A] focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/40"
             >
               <option value="auto">{t.batch.decimalAuto}</option>
               <option value="dot">{t.batch.decimalDot}</option>
@@ -254,6 +254,7 @@ export function CsvBatchTab({
             ref={fileInputRef}
             type="file"
             accept=".csv,text/csv"
+            tabIndex={-1}
             className="sr-only"
             onChange={(e) => {
               const file = e.target.files?.[0];
@@ -392,7 +393,7 @@ export function CsvBatchTab({
                 className="inline-flex h-8 items-center gap-1.5 rounded-sm bg-[#0F766E] px-3 text-xs font-medium text-white hover:bg-[#0D635C] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Archive className="size-3.5" strokeWidth={1.75} />
-                <span>
+                <span className="tabular-nums">
                   {formatMessage(t.batch.exportBatchZip, {
                     count: Math.min(batchResult.validPassports.length, FREE_TIER_MAX_SKUS),
                     max: FREE_TIER_MAX_SKUS,
@@ -469,7 +470,7 @@ export function CsvBatchTab({
                         </td>
                         <td className="px-2.5 py-2 min-w-[240px]">
                           {displayedErrors.length === 0 && row.warnings.length === 0 ? (
-                            <span className="text-[11px] text-[#059669]">0</span>
+                            <span className="mono-code text-[11px] text-[#059669] tabular-nums">0</span>
                           ) : (
                             <div className="space-y-1">
                               {displayedErrors.slice(0, 3).map((err, idx) => (
