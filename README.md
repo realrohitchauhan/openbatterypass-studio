@@ -2,7 +2,10 @@
 
 Client-side EU Battery Passport workbench, validator, and CSV-to-Static-Site compiler aligned with Regulation (EU) 2023/1542.
 
-Live deployment: https://openbatterypass-studio.pages.dev
+Live deployment: https://openbatterypass-studio.pages.dev  
+Scannable Demo Passport (`BavariaDrive LMT`): https://openbatterypass-studio.pages.dev/demo/01/04260912340021/21/DEMO-BD-LMT-008914
+
+![OpenBatteryPass Studio Workbench Preview](docs/preview.png)
 
 ## Why It Exists
 
@@ -65,7 +68,4 @@ Individual scripts defined in `package.json`:
 Because this application runs with **zero telemetry and zero error tracking**, user-reported issues are the primary signal for edge cases:
 
 - **Report bugs or specification gaps:** [GitHub Issues](https://github.com/realrohitchauhan/openbatterypass-studio/issues)
-- **Bulk 500+ SKU onboarding or 1,000+ SKU Pro Local CLI ($79 one-time waitlist):** Configurable build-time URL placeholders in `src/ui/config.ts`:
-  - `VITE_ISSUES_URL`
-  - `VITE_CONSULTING_URL`
-  - `VITE_PRO_CLI_WAITLIST_URL`
+- **Bulk 500+ SKU onboarding or 1,000+ SKU Pro Local CLI ($79 one-time waitlist):** [Submit Inquiry / Join Waitlist](https://tally.so/r/Nq0k90) (default endpoints in `src/ui/config.ts`, overridable via `VITE_ISSUES_URL`, `VITE_CONSULTING_URL`, and `VITE_PRO_CLI_WAITLIST_URL`).
