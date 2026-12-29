@@ -8,13 +8,13 @@
   "files": [
     {
       "path": "index.html",
-      "sizeBytes": 28498,
-      "crc32Hex": "1a6bd1d0"
+      "sizeBytes": 31405,
+      "crc32Hex": "68c0e4ce"
     },
     {
       "path": "passport.jsonld",
-      "sizeBytes": 10718,
-      "crc32Hex": "c438377b"
+      "sizeBytes": 10730,
+      "crc32Hex": "9c2f67eb"
     },
     {
       "path": "carrier.svg",
