@@ -168,7 +168,7 @@ describe('Static HTML + JSON-LD ZIP Bundle Exporter (src/core/static-exporter.ts
     expect(bundle.html).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt; Pack');
   });
 
-  it('handles Chinese CJK text in PDF labels without ??? corruption and flags unsupported chars', () => {
+  it('refuses to print substituted text on the label for unsupported characters', () => {
     const zhPack = structuredClone(DEMO_LMT_LFP_PASSPORT);
     zhPack.generalProductInfo.batteryModelName = '宁德时代动力电池包';
     zhPack.generalProductInfo.manufacturerName = '深圳新能源科技有限公司';
@@ -178,11 +178,10 @@ describe('Static HTML + JSON-LD ZIP Bundle Exporter (src/core/static-exporter.ts
     expect(support.affectedFields).toContain('BP-GEN-04');
     expect(support.affectedFields).toContain('BP-GEN-06');
 
-    const pdfBytes = generateLabelPdf(zhPack);
-    const pdfText = new TextDecoder('latin1').decode(pdfBytes);
-    expect(pdfText.startsWith('%PDF-1.4')).toBe(true);
-    expect(pdfText).not.toContain('???');
-    expect(pdfText).toContain('Model \\(LMT\\) [UTF-8]');
+    expect(() => generateLabelPdf(zhPack)).toThrow('BP-GEN-04');
+    const names = exportStaticPassportZip(zhPack).files.map((f) => f.path);
+    expect(names).toContain('LABEL_NOT_GENERATED.txt');
+    expect(names).not.toContain('label.pdf');
   });
 
   it('wraps long manufacturer and model names cleanly in PDF labels without mid-word truncation', () => {

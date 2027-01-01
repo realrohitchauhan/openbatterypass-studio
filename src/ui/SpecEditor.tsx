@@ -541,6 +541,7 @@ function FieldControl({ id, t, field, value, hasError, onChange }: FieldControlP
         onChange={(e) => onChange(e.target.value)}
         className={baseClass}
       >
+        <option value="">—</option>
         {BATTERY_CATEGORIES.map((opt) => (
           <option key={opt} value={opt}>
             {t.enums.batteryCategories[opt]}
@@ -558,6 +559,7 @@ function FieldControl({ id, t, field, value, hasError, onChange }: FieldControlP
         onChange={(e) => onChange(e.target.value)}
         className={baseClass}
       >
+        <option value="">—</option>
         {BATTERY_STATUSES.map((opt) => (
           <option key={opt} value={opt}>
             {t.enums.batteryStatuses[opt]}
@@ -575,6 +577,7 @@ function FieldControl({ id, t, field, value, hasError, onChange }: FieldControlP
         onChange={(e) => onChange(e.target.value)}
         className={baseClass}
       >
+        <option value="">—</option>
         {CADMIUM_LEAD_SYMBOLS.map((opt) => (
           <option key={opt} value={opt}>
             {t.enums.cadmiumLeadSymbols[opt]}
@@ -592,6 +595,7 @@ function FieldControl({ id, t, field, value, hasError, onChange }: FieldControlP
         onChange={(e) => onChange(e.target.value)}
         className={`${baseClass} mono-code`}
       >
+        <option value="">—</option>
         {CARBON_FOOTPRINT_CLASSES.map((opt) => (
           <option key={opt} value={opt}>
             {opt}
@@ -626,6 +630,7 @@ function FieldControl({ id, t, field, value, hasError, onChange }: FieldControlP
         onChange={(e) => onChange(e.target.value)}
         className={`${baseClass} mono-code`}
       >
+        <option value="">—</option>
         {BATTERY_CHEMISTRIES.map((opt) => (
           <option key={opt} value={opt}>
             {opt}
