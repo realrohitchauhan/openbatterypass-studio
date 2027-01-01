@@ -193,6 +193,9 @@ describe('OpenBatteryPass Studio Workbench — Empty, Loaded, Error & Export Sta
 describe('Draft State Helpers & Zero-Backend Invariant', () => {
   it('manipulates PassportDraft records cleanly without mutating previous states', () => {
     const blank = createBlankPassportDraft();
+    expect(blank.generalProductInfo.batteryCategory).toBeUndefined();
+    expect(blank.materialComposition.batteryChemistry).toBeUndefined();
+    expect(blank.carbonFootprint.carbonFootprintPerformanceClass).toBeUndefined();
     const updated = setDraftFieldValue(blank, 'generalProductInfo.batteryModelName', 'TestPack 1');
     expect(blank.generalProductInfo.batteryModelName).toBeUndefined();
     expect(updated.generalProductInfo.batteryModelName).toBe('TestPack 1');

@@ -549,8 +549,8 @@ export function PassportPreviewPanel({
         {validPassport && checkPdfLabelTextSupport(validPassport).hasUnsupportedChars && (
           <div className="mono-code rounded-sm border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-1.5 text-[11px] text-[#B45309] break-words">
             [BP-PDF-01] — Non-Latin (CJK) characters detected in{' '}
-            {checkPdfLabelTextSupport(validPassport).affectedFields.join(', ')}. Label PDF uses
-            ASCII fallback; full UTF-8 text is preserved in Static ZIP HTML and JSON-LD.
+            {checkPdfLabelTextSupport(validPassport).affectedFields.join(', ')}. Label PDF cannot be
+            generated for this text; the ZIP is exported without it. HTML and JSON-LD keep the full text.
           </div>
         )}
 

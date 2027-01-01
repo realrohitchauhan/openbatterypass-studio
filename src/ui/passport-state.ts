@@ -11,16 +11,12 @@ export type PassportDraft = Record<PassportCategoryId, Record<string, unknown>>;
 export function createBlankPassportDraft(): PassportDraft {
   return {
     generalProductInfo: {
-      batteryCategory: 'EV',
-      batteryStatus: 'original',
     },
     labelsCertifications: {
       separateCollectionSymbol: false,
-      cadmiumLeadSymbol: 'none',
       ceMarkingPresent: false,
     },
     carbonFootprint: {
-      carbonFootprintPerformanceClass: 'B',
     },
     supplyChainDueDiligence: {
       dueDiligencePolicyAdopted: false,
@@ -29,7 +25,6 @@ export function createBlankPassportDraft(): PassportDraft {
       lithiumOriginCountries: [],
     },
     materialComposition: {
-      batteryChemistry: 'NMC811',
       criticalRawMaterialsPresent: [],
       hazardousSubstancesDeclared: [],
     },

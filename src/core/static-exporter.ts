@@ -219,6 +219,13 @@ export function generateLabelPdf(
   passport: BatteryPassport,
   options: PdfLabelOptions = {},
 ): Uint8Array {
+  const support = checkPdfLabelTextSupport(passport);
+  if (support.hasUnsupportedChars) {
+    // A compliance label must never print substituted product data.
+    throw new Error(
+      `Label PDF cannot print the characters in ${support.affectedFields.join(', ')} yet (no embedded Unicode font). No label was generated.`,
+    );
+  }
   const pageSize = options.pageSize ?? 'label_105x74';
   const pageWidth = pageSize === 'a4' ? 595.28 : 297.64; // 105mm = 297.64pt
   const pageHeight = pageSize === 'a4' ? 841.89 : 209.76; // 74mm = 209.76pt
@@ -745,7 +752,13 @@ export function exportStaticPassportZip(
 
   const carrier = generateCarrierArtifacts(passport, { carrierType });
   const jsonLd = serializePassportJsonLd(passport, { accessTier, pretty: true });
-  const labelPdf = generateLabelPdf(passport, { carrierType });
+  // The HTML and JSON-LD keep the full text, so only the label is left out.
+  const labelSupported = !checkPdfLabelTextSupport(passport).hasUnsupportedChars;
+  const labelPdf = labelSupported
+    ? generateLabelPdf(passport, { carrierType })
+    : UTF8_ENCODER.encode(
+        'label.pdf was not generated: this passport has characters the label font cannot print.\n',
+      );
   const html = renderStaticPassportHtml(passport, accessTier, carrier.svg, options.demoNotice ?? false);
 
   const rawEntries: ZipInputEntry[] = [
@@ -753,7 +766,7 @@ export function exportStaticPassportZip(
     { name: 'passport.jsonld', bytes: UTF8_ENCODER.encode(jsonLd), modifiedAt: generatedAt },
     { name: 'carrier.svg', bytes: UTF8_ENCODER.encode(carrier.svg), modifiedAt: generatedAt },
     { name: 'carrier.png', bytes: carrier.png.bytes, modifiedAt: generatedAt },
-    { name: 'label.pdf', bytes: labelPdf, modifiedAt: generatedAt },
+    { name: labelSupported ? 'label.pdf' : 'LABEL_NOT_GENERATED.txt', bytes: labelPdf, modifiedAt: generatedAt },
   ];
 
   const manifestFiles: ZipManifestEntry[] = rawEntries.map((entry) => ({
